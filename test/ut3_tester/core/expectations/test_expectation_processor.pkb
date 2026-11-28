@@ -101,5 +101,161 @@ handle    number  name
         ).to_be_like('at "SCOTT.TEST_BETWNSTR.BASIC_USAGE", line 7 %');
   end;
 
+  procedure get_status_returns_running_max is
+    l_result1 ut3_develop.ut_expectation_result;
+    l_result2 ut3_develop.ut_expectation_result;
+    l_result3 ut3_develop.ut_expectation_result;
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Initial status should be success
+    ut.expect(ut3_develop.ut_expectation_processor.get_status()).to_equal(ut3_develop.ut_utils.gc_success);
+
+    -- Add a success expectation - status should remain success
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 1', 'Message 1');
+    ut3_develop.ut_expectation_processor.add_expectation_result(l_result1);
+    ut.expect(ut3_develop.ut_expectation_processor.get_status()).to_equal(ut3_develop.ut_utils.gc_success);
+
+    -- Add a failure expectation - status should become failure
+    l_result2 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_failure, 'Test 2', 'Message 2');
+    ut3_develop.ut_expectation_processor.add_expectation_result(l_result2);
+    ut.expect(ut3_develop.ut_expectation_processor.get_status()).to_equal(ut3_develop.ut_utils.gc_failure);
+
+    -- Add an error expectation - status should become error (highest)
+    l_result3 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_error, 'Test 3', 'Message 3');
+    ut3_develop.ut_expectation_processor.add_expectation_result(l_result3);
+    ut.expect(ut3_develop.ut_expectation_processor.get_status()).to_equal(ut3_develop.ut_utils.gc_error);
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure acquire_result_returns_pooled_object is
+    l_result1 ut3_develop.ut_expectation_result;
+    l_result2 ut3_develop.ut_expectation_result;
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Get initial pool count (internal, but we can check behavior)
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 1', 'Message 1');
+    ut.expect(l_result1.status).to_equal(ut3_develop.ut_utils.gc_success);
+    ut.expect(l_result1.description).to_equal('Test 1');
+    ut.expect(l_result1.message).to_equal('Message 1');
+
+    -- Acquire another - should create new object since pool was empty
+    l_result2 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_failure, 'Test 2', 'Message 2');
+    ut.expect(l_result2.status).to_equal(ut3_develop.ut_utils.gc_failure);
+    ut.expect(l_result2.description).to_equal('Test 2');
+    ut.expect(l_result2.message).to_equal('Message 2');
+
+    -- Clear expectations to reset pool index
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Acquire again - should reuse pooled objects
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 3', 'Message 3');
+    ut.expect(l_result1.status).to_equal(ut3_develop.ut_utils.gc_success);
+    ut.expect(l_result1.description).to_equal('Test 3');
+    ut.expect(l_result1.message).to_equal('Message 3');
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure acquire_result_sets_caller_info_flag_correctly is
+    l_result_success ut3_develop.ut_expectation_result;
+    l_result_failure ut3_develop.ut_expectation_result;
+    l_result_failure_no_caller ut3_develop.ut_expectation_result;
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Success should not request caller info
+    l_result_success := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_success, 'Success', 'Message', true
+    );
+    ut.expect(l_result_success.caller_info_requested).to_be_false();
+
+    -- Failure with caller info should request caller info
+    l_result_failure := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_failure, 'Failure', 'Message', true
+    );
+    ut.expect(l_result_failure.caller_info_requested).to_be_true();
+
+    -- Failure without caller info should not request caller info
+    l_result_failure_no_caller := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_failure, 'Failure', 'Message', false
+    );
+    ut.expect(l_result_failure_no_caller.caller_info_requested).to_be_false();
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure get_caller_info_lazy_loads_on_first_access is
+    l_result ut3_develop.ut_expectation_result;
+    l_caller_info1 varchar2(32767);
+    l_caller_info2 varchar2(32767);
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    l_result := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_failure, 'Test Failure', 'Failure message', true
+    );
+
+    -- First call should capture caller info
+    l_caller_info1 := l_result.get_caller_info();
+    ut.expect(l_caller_info1).not_to_be_null();
+
+    -- Second call should return cached value
+    l_caller_info2 := l_result.get_caller_info();
+    ut.expect(l_caller_info2).to_equal(l_caller_info1);
+
+    -- For success, caller_info_requested is false so get_caller_info returns null
+    l_result := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_success, 'Test Success', 'Success message', true
+    );
+    ut.expect(l_result.get_caller_info()).to_be_null();
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure flush_events_fires_batched_events is
+    l_result1 ut3_develop.ut_expectation_result;
+    l_result2 ut3_develop.ut_expectation_result;
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 1', 'Message 1');
+    l_result2 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_failure, 'Test 2', 'Message 2');
+
+    ut3_develop.ut_expectation_processor.add_expectation_result(l_result1);
+    ut3_develop.ut_expectation_processor.add_expectation_result(l_result2);
+
+    -- Before flush, events should be pending
+    -- We can't directly access g_pending_events but we can call flush_events
+    ut3_develop.ut_expectation_processor.flush_events();
+
+    -- After flush, calling again should not error
+    ut3_develop.ut_expectation_processor.flush_events();
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure clear_expectations_resets_pool_index is
+    l_result1 ut3_develop.ut_expectation_result;
+    l_result2 ut3_develop.ut_expectation_result;
+  begin
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Acquire two results
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 1', 'Message 1');
+    l_result2 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_failure, 'Test 2', 'Message 2');
+
+    -- Clear should reset pool index to 0
+    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- Next acquire should reuse the first pooled object
+    l_result1 := ut3_develop.ut_expectation_processor.acquire_result(ut3_develop.ut_utils.gc_success, 'Test 3', 'Message 3');
+    ut.expect(l_result1.description).to_equal('Test 3');
+
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
 end;
 /

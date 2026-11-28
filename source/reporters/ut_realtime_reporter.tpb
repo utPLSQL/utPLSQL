@@ -193,7 +193,7 @@ create or replace noneditionable type body ut_realtime_reporter is
         self.print_start_node('expectation');
         self.print_node('description', a_test.failed_expectations(i).description);
         self.print_cdata_node('message', a_test.failed_expectations(i).message);
-        self.print_cdata_node('caller', a_test.failed_expectations(i).caller_info);
+        self.print_cdata_node('caller', a_test.failed_expectations(i).get_caller_info());
         self.print_end_node('expectation');
       end loop expectations;
       self.print_end_node('failedExpectations');

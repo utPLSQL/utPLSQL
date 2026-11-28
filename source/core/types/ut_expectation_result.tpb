@@ -21,13 +21,11 @@ create or replace noneditionable type body ut_expectation_result is
     a_description varchar2, a_message clob, a_include_caller_info boolean := true
   ) return self as result is
   begin
-    self.self_type       := $$plsql_unit;
-    self.status          := a_status;
-    self.description     := a_description;
-    self.message         := a_message;
-    if self.status = ut_utils.gc_failure and a_include_caller_info then
-      self.caller_info   := ut_expectation_processor.who_called_expectation(dbms_utility.format_call_stack());
-    end if;
+    self.self_type            := $$plsql_unit;
+    self.status               := a_status;
+    self.description          := a_description;
+    self.message              := a_message;
+    self.caller_info_requested := a_include_caller_info and (self.status = ut_utils.gc_failure);
     return;
   end;
 
@@ -52,6 +50,14 @@ create or replace noneditionable type body ut_expectation_result is
   member function result return integer is
   begin
     return self.status;
+  end;
+
+  member function get_caller_info(self in ut_expectation_result) return varchar2 is
+  begin
+    if self.caller_info_requested then
+      return ut_expectation_processor.who_called_expectation(dbms_utility.format_call_stack());
+    end if;
+    return null;
   end;
 
 end;

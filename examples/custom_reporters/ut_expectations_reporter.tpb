@@ -49,7 +49,7 @@ create or replace type body ut_expectations_reporter is
             self.print_green_text(l_lines(i));
           end if;
         end loop;
-        self.print_cyan_text(a_expectation.caller_info);
+        self.print_cyan_text(a_expectation.get_caller_info());
         self.print_text(' ');
       end if;
     end;

@@ -172,7 +172,7 @@ create or replace noneditionable type body ut_executable_test as
 
       if l_failure_message is not null then
         ut_expectation_processor.add_expectation_result(
-          ut_expectation_result(ut_utils.gc_failure, null, l_failure_message, false)
+          ut_expectation_processor.acquire_result(ut_utils.gc_failure, null, l_failure_message, false)
         );
       end if;
       self.error_stack := null;

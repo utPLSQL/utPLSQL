@@ -36,6 +36,15 @@ create or replace noneditionable package ut_expectation_processor authid current
 
   procedure report_failure(a_message in varchar2);
   
+  function acquire_result(
+    a_status integer,
+    a_description varchar2,
+    a_message clob,
+    a_include_caller_info boolean := true
+  ) return ut_expectation_result;
+  
+  procedure flush_events;
+
   procedure set_xml_nls_params;
 
   procedure reset_nls_params;

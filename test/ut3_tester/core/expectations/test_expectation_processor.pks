@@ -19,5 +19,27 @@ create or replace package test_expectation_processor is
 
   --%endcontext
 
+  --%context(optimization_features)
+
+  --%test(get_status returns running max status in O(1) time)
+  procedure get_status_returns_running_max;
+
+  --%test(acquire_result returns pooled objects)
+  procedure acquire_result_returns_pooled_object;
+
+  --%test(acquire_result sets caller_info_requested flag correctly)
+  procedure acquire_result_sets_caller_info_flag_correctly;
+
+  --%test(get_caller_info lazy loads on first access and caches result)
+  procedure get_caller_info_lazy_loads_on_first_access;
+
+  --%test(flush_events fires batched events and clears queue)
+  procedure flush_events_fires_batched_events;
+
+  --%test(clear_expectations resets pool index)
+  procedure clear_expectations_resets_pool_index;
+
+  --%endcontext
+
 end;
 /

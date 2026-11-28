@@ -95,6 +95,16 @@ create or replace package test_ut_test is
   --%test(Test output gathering)
   procedure test_output_gathering;
 
+  --%context(lazy_caller_info_optimization)
+
+  --%test(get_failed_expectation_lines uses lazy caller info)
+  procedure get_failed_expectation_lines_uses_lazy_caller_info;
+
+  --%test(expectation_result get_caller_info lazy loading works correctly)
+  procedure expectation_result_get_caller_info_lazy_loading;
+
+  --%endcontext
+
   --%endcontext
 
 end;

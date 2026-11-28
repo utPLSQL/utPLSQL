@@ -119,7 +119,7 @@ create or replace noneditionable type body ut_documentation_reporter is
       for i in 1 .. l_lines.count loop
         self.print_red_text(l_lines(i));
       end loop;
-      self.print_cyan_text(a_expectation.caller_info);
+      self.print_cyan_text(a_expectation.get_caller_info());
       self.print_text(' ');
     end;
 

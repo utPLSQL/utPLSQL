@@ -91,6 +91,7 @@ create or replace noneditionable type body ut_test as
       end loop;
       self.rollback_to_savepoint(l_savepoint);
 
+      ut_expectation_processor.flush_events();
       self.calc_execution_result();
       self.end_time := current_timestamp;
       ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
@@ -170,7 +171,7 @@ create or replace noneditionable type body ut_test as
   begin
     for i in 1 .. failed_expectations.count loop
       ut_utils.append_to_list( l_results, ut_utils.convert_collection( failed_expectations(i).get_result_lines() ) );
-      ut_utils.append_to_list( l_results, failed_expectations(i).caller_info );
+      ut_utils.append_to_list( l_results, failed_expectations(i).get_caller_info() );
     end loop;
     return l_results;
   end;

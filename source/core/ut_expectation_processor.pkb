@@ -24,6 +24,13 @@ create or replace noneditionable package body ut_expectation_processor as
 
   g_warnings ut_varchar2_rows := ut_varchar2_rows();
 
+  g_pending_events ut_expectation_results := ut_expectation_results();
+
+  g_result_pool ut_expectation_results := ut_expectation_results();
+  g_pool_index integer := 0;
+
+  g_current_max_status integer := ut_utils.gc_success;
+
   g_nulls_are_equal boolean_not_null := gc_default_nulls_are_equal;
 
   g_package_invalidated boolean := false;
@@ -39,15 +46,9 @@ create or replace noneditionable package body ut_expectation_processor as
   end;
 
   function get_status return integer is
-    l_result integer := ut_utils.gc_success;
   begin
     ut_utils.debug_log('ut_expectation_processor.get_status');
-
-    for i in 1 .. g_expectations_called.count loop
-      l_result := greatest(l_result, g_expectations_called(i).status);
-      exit when l_result = ut_utils.gc_error;
-    end loop;
-    return l_result;
+    return g_current_max_status;
   end get_status;
 
   procedure clear_expectations is
@@ -55,7 +56,42 @@ create or replace noneditionable package body ut_expectation_processor as
     ut_utils.debug_log('ut_expectation_processor.clear_expectations');
     g_expectations_called.delete;
     g_warnings.delete;
+    g_current_max_status := ut_utils.gc_success;
+    g_pool_index := 0;
   end;
+
+  procedure flush_events is
+  begin
+    ut_utils.debug_log('ut_expectation_processor.flush_events: g_pending_events.count='||g_pending_events.count);
+    for i in 1 .. g_pending_events.count loop
+      ut_event_manager.trigger_event(ut_event_manager.gc_debug, g_pending_events(i));
+    end loop;
+    g_pending_events.delete;
+  end;
+
+  function acquire_result(
+    a_status integer,
+    a_description varchar2,
+    a_message clob,
+    a_include_caller_info boolean := true
+  ) return ut_expectation_result is
+    l_result ut_expectation_result;
+  begin
+    if g_pool_index < g_result_pool.count then
+      g_pool_index := g_pool_index + 1;
+      l_result := g_result_pool(g_pool_index);
+      l_result.status := a_status;
+      l_result.description := a_description;
+      l_result.message := a_message;
+      l_result.caller_info_requested := a_include_caller_info and (a_status = ut_utils.gc_failure);
+      return l_result;
+    else
+      l_result := new ut_expectation_result(a_status, a_description, a_message, a_include_caller_info);
+      g_result_pool.extend;
+      g_result_pool(g_result_pool.last) := l_result;
+      return l_result;
+    end if;
+  end acquire_result;
 
   function get_all_expectations return ut_expectation_results is
   begin
@@ -81,24 +117,26 @@ create or replace noneditionable package body ut_expectation_processor as
     l_results ut_varchar2_list;
   begin
     if ut_session_context.is_ut_run then
-      ut_event_manager.trigger_event(ut_event_manager.gc_debug, a_expectation_result);
+      g_pending_events.extend;
+      g_pending_events(g_pending_events.last) := a_expectation_result;
       g_expectations_called.extend;
       g_expectations_called(g_expectations_called.last) := a_expectation_result;
+      g_current_max_status := greatest(g_current_max_status, a_expectation_result.status);
     else
       l_results := a_expectation_result.get_result_lines();
       dbms_output.put_line( upper( ut_utils.test_result_to_char( a_expectation_result.status ) ) || '');
       for i in 1 .. l_results.count loop
         dbms_output.put_line( '  ' || l_results(i) );
       end loop;
-      if a_expectation_result.caller_info is not null then
-        dbms_output.put_line( ut_utils.indent_lines( a_expectation_result.caller_info, 2, true) );
+      if a_expectation_result.get_caller_info() is not null then
+        dbms_output.put_line( ut_utils.indent_lines( a_expectation_result.get_caller_info(), 2, true) );
       end if;
     end if;
   end;
 
   procedure report_failure(a_message in varchar2) is
   begin
-    add_expectation_result(ut_expectation_result(ut_utils.gc_failure, null, a_message));
+    add_expectation_result(acquire_result(ut_utils.gc_failure, null, a_message));
   end;
   
   function get_session_parameters return tt_nls_params is

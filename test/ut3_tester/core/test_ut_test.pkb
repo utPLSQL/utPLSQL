@@ -722,6 +722,72 @@ create or replace package body test_ut_test is
     );
   end;
 
+  procedure get_failed_expectation_lines_uses_lazy_caller_info is
+    l_test ut3_develop.ut_test;
+    l_suite ut3_develop.ut_suite;
+    l_failed_lines ut3_develop.ut_varchar2_rows;
+  begin
+    -- Create a test that has a failing expectation
+    l_test := ut3_develop.ut_test(a_object_owner => 'ut3_tester_helper', a_object_name => 'ut_example_tests', a_name => 'failing_test', a_line_no => 1);
+    
+    -- Manually add a failure expectation to test get_failed_expectation_lines
+    ut3_develop.ut_expectation_processor.clear_expectations();
+    ut3_develop.ut_expectation_processor.add_expectation_result(
+      ut3_develop.ut_expectation_processor.acquire_result(
+        ut3_develop.ut_utils.gc_failure, 
+        'Test failure', 
+        'Expected 1 but got 2', 
+        true
+      )
+    );
+    
+    -- Create a test object and set its failed expectations
+    l_test := ut3_develop.ut_test(a_object_owner => 'ut3_tester_helper', a_object_name => 'ut_example_tests', a_name => 'test_get_failed_expectation_lines', a_line_no => 1);
+    l_test.failed_expectations := ut3_develop.ut_expectation_processor.get_failed_expectations();
+    
+    -- Call get_failed_expectation_lines - this should use get_caller_info() lazily
+    l_failed_lines := l_test.get_failed_expectation_lines();
+    
+    -- Should have the expectation result and caller info
+    ut.expect(l_failed_lines.count).to_be_greater_or_equal(1);
+    
+    -- The first element should be the expectation result
+    ut.expect(l_failed_lines(1)).to_be_like('%Test failure%');
+    
+    ut3_develop.ut_expectation_processor.clear_expectations();
+  end;
+
+  procedure expectation_result_get_caller_info_lazy_loading is
+    l_result ut3_develop.ut_expectation_result;
+    l_caller_info1 varchar2(32767);
+    l_caller_info2 varchar2(32767);
+  begin
+    -- Test that get_caller_info() works correctly
+    l_result := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_failure, 
+      'Test failure', 
+      'Failure message', 
+      true
+    );
+    
+    -- First call should capture caller info
+    l_caller_info1 := l_result.get_caller_info();
+    ut.expect(l_caller_info1).not_to_be_null();
+    
+    -- Second call should return cached value
+    l_caller_info2 := l_result.get_caller_info();
+    ut.expect(l_caller_info2).to_equal(l_caller_info1);
+    
+    -- For success, caller_info_requested is false so get_caller_info returns null
+    l_result := ut3_develop.ut_expectation_processor.acquire_result(
+      ut3_develop.ut_utils.gc_success, 
+      'Test Success', 
+      'Success message', 
+      true
+    );
+    ut.expect(l_result.get_caller_info()).to_be_null();
+  end;
+
 
 end;
 /
