@@ -61,14 +61,10 @@ create or replace noneditionable type body ut_expectation_result is
     return self.status;
   end;
 
-  member function get_caller_info(self in out nocopy ut_expectation_result) return varchar2 is
+  member function get_caller_info(self in ut_expectation_result) return varchar2 is
   begin
     if self.caller_info_requested = 1 then
-      if self.caller_info_cache is null then
-        self.caller_info_cache := ut_expectation_processor.who_called_expectation(self.caller_info_stack);
-        self.caller_info := self.caller_info_cache;
-      end if;
-      return self.caller_info_cache;
+      return ut_expectation_processor.who_called_expectation(self.caller_info_stack);
     end if;
     return null;
   end;
