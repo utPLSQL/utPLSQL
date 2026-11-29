@@ -75,15 +75,24 @@ create or replace noneditionable package body ut_expectation_processor as
     a_message clob,
     a_include_caller_info boolean := true
   ) return ut_expectation_result is
-    l_result ut_expectation_result;
+    l_result       ut_expectation_result;
+    l_needs_stack  boolean := a_include_caller_info and (a_status = ut_utils.gc_failure);
   begin
+    if l_needs_stack then
+      -- A failing expectation needs an accurate call stack, so it cannot be taken from the pool.
+      -- The stack is captured by the constructor, at the very moment the expectation is raised.
+      return new ut_expectation_result(a_status, a_description, a_message, a_include_caller_info);
+    end if;
     if g_pool_index < g_result_pool.count then
       g_pool_index := g_pool_index + 1;
       l_result := g_result_pool(g_pool_index);
       l_result.status := a_status;
       l_result.description := a_description;
       l_result.message := a_message;
-      l_result.caller_info_requested := case when a_include_caller_info and (a_status = ut_utils.gc_failure) then 1 else 0 end;
+      l_result.caller_info_requested := 0;
+      l_result.caller_info := null;
+      l_result.caller_info_stack := null;
+      l_result.caller_info_cache := null;
       return l_result;
     else
       l_result := new ut_expectation_result(a_status, a_description, a_message, a_include_caller_info);
@@ -114,7 +123,8 @@ create or replace noneditionable package body ut_expectation_processor as
   end get_failed_expectations;
 
   procedure add_expectation_result(a_expectation_result ut_expectation_result) is
-    l_results ut_varchar2_list;
+    l_results      ut_varchar2_list;
+    l_caller_info  varchar2(32767);
   begin
     if ut_session_context.is_ut_run then
       g_pending_events.extend;
@@ -128,8 +138,9 @@ create or replace noneditionable package body ut_expectation_processor as
       for i in 1 .. l_results.count loop
         dbms_output.put_line( '  ' || l_results(i) );
       end loop;
-      if a_expectation_result.get_caller_info() is not null then
-        dbms_output.put_line( ut_utils.indent_lines( a_expectation_result.get_caller_info(), 2, true) );
+      l_caller_info := a_expectation_result.get_caller_info();
+      if l_caller_info is not null then
+        dbms_output.put_line( ut_utils.indent_lines( l_caller_info, 2, true) );
       end if;
     end if;
   end;

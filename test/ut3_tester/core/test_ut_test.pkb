@@ -724,37 +724,33 @@ create or replace package body test_ut_test is
 
   procedure get_failed_expectation_lines_uses_lazy_caller_info is
     l_test ut3_develop.ut_test;
-    l_suite ut3_develop.ut_suite;
     l_failed_lines ut3_develop.ut_varchar2_rows;
   begin
-    -- Create a test that has a failing expectation
-    l_test := ut3_develop.ut_test(a_object_owner => 'ut3_tester_helper', a_object_name => 'ut_example_tests', a_name => 'failing_test', a_line_no => 1);
-    
-    -- Manually add a failure expectation to test get_failed_expectation_lines
-    ut3_develop.ut_expectation_processor.clear_expectations();
-    ut3_develop.ut_expectation_processor.add_expectation_result(
-      ut3_develop.ut_expectation_processor.acquire_result(
-        ut3_develop.ut_utils.gc_failure, 
-        'Test failure', 
-        'Expected 1 but got 2', 
+    -- Create a test object with a failing expectation
+    l_test := ut3_develop.ut_test(a_object_owner => 'ut3_tester_helper', a_object_name => 'ut_example_tests', a_name => 'test_get_failed_expectation_lines', a_line_no => 1);
+    l_test.failed_expectations := ut3_develop.ut_expectation_results(
+      ut3_develop.ut_expectation_result(
+        ut3_develop.ut_utils.gc_failure,
+        'Test failure',
+        'Expected 1 but got 2',
         true
       )
     );
-    
-    -- Create a test object and set its failed expectations
-    l_test := ut3_develop.ut_test(a_object_owner => 'ut3_tester_helper', a_object_name => 'ut_example_tests', a_name => 'test_get_failed_expectation_lines', a_line_no => 1);
-    l_test.failed_expectations := ut3_develop.ut_expectation_processor.get_failed_expectations();
-    
+
     -- Call get_failed_expectation_lines - this should use get_caller_info() lazily
     l_failed_lines := l_test.get_failed_expectation_lines();
-    
+
     -- Should have the expectation result and caller info
     ut.expect(l_failed_lines.count).to_be_greater_or_equal(1);
-    
+
     -- The first element should be the expectation result
     ut.expect(l_failed_lines(1)).to_be_like('%Test failure%');
-    
-    ut3_develop.ut_expectation_processor.clear_expectations();
+
+    -- The last element should be the caller info, pointing to the line of the expectation
+    -- and not to any of the framework internals
+    ut.expect(l_failed_lines(l_failed_lines.count)).to_be_like(
+      '%at "%.TEST_UT_TEST.GET_FAILED_EXPECTATION_LINES_USES_LAZY_CALLER_INFO%", line %'
+    );
   end;
 
   procedure expectation_result_get_caller_info_lazy_loading is

@@ -39,6 +39,13 @@ create or replace noneditionable type ut_expectation_result under ut_event_item(
   */
   caller_info_requested integer(1),
   /*
+  * Raw call stack captured at the moment the expectation was raised.
+  * It has to be captured eagerly, because only the stack taken at that moment
+  * points to the line of code which invoked the expectation.
+  * The stack is parsed into the caller info lazily, on first access.
+  */
+  caller_info_stack     varchar2(32767),
+  /*
   * Cached caller info for lazy loading
   */
   caller_info_cache     varchar2(32767),
