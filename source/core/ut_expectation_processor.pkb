@@ -83,7 +83,7 @@ create or replace noneditionable package body ut_expectation_processor as
       l_result.status := a_status;
       l_result.description := a_description;
       l_result.message := a_message;
-      l_result.caller_info_requested := a_include_caller_info and (a_status = ut_utils.gc_failure);
+      l_result.caller_info_requested := case when a_include_caller_info and (a_status = ut_utils.gc_failure) then 1 else 0 end;
       return l_result;
     else
       l_result := new ut_expectation_result(a_status, a_description, a_message, a_include_caller_info);

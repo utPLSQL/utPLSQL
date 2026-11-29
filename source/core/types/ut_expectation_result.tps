@@ -35,8 +35,9 @@ create or replace noneditionable type ut_expectation_result under ut_event_item(
   caller_info     varchar2(32767),
   /*
   * Flag indicating if caller info was requested and should be captured lazily
+  * Using integer(1) instead of boolean for Oracle 19c compatibility (boolean not supported in object type attributes)
   */
-  caller_info_requested boolean,
+  caller_info_requested integer(1),
   /*
   * Cached caller info for lazy loading
   */

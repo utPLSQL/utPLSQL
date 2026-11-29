@@ -170,19 +170,19 @@ handle    number  name
     l_result_success := ut3_develop.ut_expectation_processor.acquire_result(
       ut3_develop.ut_utils.gc_success, 'Success', 'Message', true
     );
-    ut.expect(l_result_success.caller_info_requested).to_be_false();
+    ut.expect(l_result_success.caller_info_requested).to_equal(0);
 
     -- Failure with caller info should request caller info
     l_result_failure := ut3_develop.ut_expectation_processor.acquire_result(
       ut3_develop.ut_utils.gc_failure, 'Failure', 'Message', true
     );
-    ut.expect(l_result_failure.caller_info_requested).to_be_true();
+    ut.expect(l_result_failure.caller_info_requested).to_equal(1);
 
     -- Failure without caller info should not request caller info
     l_result_failure_no_caller := ut3_develop.ut_expectation_processor.acquire_result(
       ut3_develop.ut_utils.gc_failure, 'Failure', 'Message', false
     );
-    ut.expect(l_result_failure_no_caller.caller_info_requested).to_be_false();
+    ut.expect(l_result_failure_no_caller.caller_info_requested).to_equal(0);
 
     ut3_develop.ut_expectation_processor.clear_expectations();
   end;

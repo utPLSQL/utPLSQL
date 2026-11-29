@@ -25,7 +25,8 @@ create or replace noneditionable type body ut_expectation_result is
     self.status               := a_status;
     self.description          := a_description;
     self.message              := a_message;
-    self.caller_info_requested := a_include_caller_info and (self.status = ut_utils.gc_failure);
+    -- Use integer(1) for Oracle 19c compatibility (boolean not supported in object type attributes)
+    self.caller_info_requested := case when a_include_caller_info and (self.status = ut_utils.gc_failure) then 1 else 0 end;
     return;
   end;
 
@@ -54,7 +55,7 @@ create or replace noneditionable type body ut_expectation_result is
 
   member function get_caller_info(self in ut_expectation_result) return varchar2 is
   begin
-    if self.caller_info_requested then
+    if self.caller_info_requested = 1 then
       return ut_expectation_processor.who_called_expectation(dbms_utility.format_call_stack());
     end if;
     return null;
