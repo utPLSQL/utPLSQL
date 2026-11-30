@@ -539,6 +539,13 @@ It gives the same test cases and descriptions as the `--%testcase` example above
   A number beyond the test cases the function returns gives a warning. When the test is also selected as a whole
   (e.g. by its package), all its test cases run.
 
+!!! note "Deterministic test cases"
+    A function that uses `sysdate`, `systimestamp`, sequences or data from tables isn't deterministic: it can return other test cases in each run.
+    Such tests aren't repeatable: a test can fail in one run and pass in the next, and the same number (e.g. `[2]`) can select another test case.
+    Make such tests pass in every run: derive the expected values from the same inputs (e.g. both from `sysdate`),
+    and read test data that `--%beforeall` creates rather than data that changes between runs.
+    The function should also have no side effects, as it is called in each run: don't change data in it, use `--%beforeall` for that.
+
 #### JSON values
 
 JSON values of `--%testcase` and `--%testcasesource` are converted to the data type of the parameter they are passed to:

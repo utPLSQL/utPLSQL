@@ -1123,6 +1123,35 @@ end;~';
     ut.expect(run_report('tc_json_source.no_description')).to_be_like('%no_description[1] [%1 tests, 0 failed, 0 errored%');
   end;
 
+  procedure runner_get_suites_info is
+    l_expected sys_refcursor;
+    l_actual   sys_refcursor;
+  begin
+    open l_expected for
+      select 'HALF[1]' item_name, 'Half of 2000 is 1000' item_description, 'UT_TEST' item_type, 'tc_inline.half[1]' path from dual union all
+      select 'HALF[2]', 'Half of 10 is 5', 'UT_TEST', 'tc_inline.half[2]' from dual union all
+      select 'HALF[3]', 'Half of 3 is 2', 'UT_TEST', 'tc_inline.half[3]' from dual union all
+      select 'HALF[4]', 'Half of 8 is 4', 'UT_TEST', 'tc_inline.half[4]' from dual union all
+      select 'HALF[5]', 'Half of 1 is 1', 'UT_TEST', 'tc_inline.half[5]' from dual union all
+      select 'FROM_TABLE', 'Half of {a_amount} from table is {a_half}', 'UT_TEST', 'tc_json_source.from_table' from dual;
+    open l_actual for
+      select item_name, item_description, item_type, path
+        from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_INLINE'))
+       where item_name like 'HALF%'
+       union all
+      select item_name, item_description, item_type, path
+        from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_JSON_SOURCE'))
+       where item_name = 'FROM_TABLE';
+    ut.expect(l_actual).to_equal(l_expected).unordered();
+  end;
+
+  procedure runner_is_test is
+  begin
+    ut.expect(ut3_develop.ut_runner.is_test('UT3_USER', 'TC_INLINE', 'HALF')).to_be_true();
+    ut.expect(ut3_develop.ut_runner.is_test('ut3_user', 'tc_json_source', 'from_table')).to_be_true();
+    ut.expect(ut3_develop.ut_runner.is_test('UT3_USER', 'TC_INLINE', 'HAL')).to_be_false();
+  end;
+
   procedure times_json is
   begin
     set_other_session();

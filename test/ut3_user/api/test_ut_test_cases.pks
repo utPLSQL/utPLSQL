@@ -145,6 +145,16 @@ create or replace package test_ut_test_cases is
 
   --%endcontext
 
+  --%context(ut_runner)
+
+    --%test(get_suites_info lists each --%testcase as a test and a --%testcasesource test once)
+    procedure runner_get_suites_info;
+
+    --%test(is_test finds tests with --%testcase and --%testcasesource)
+    procedure runner_is_test;
+
+  --%endcontext
+
   --%context(dates and times)
 
     --%test(Converts date and time strings independent of NLS settings and session time zone)
