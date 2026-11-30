@@ -104,6 +104,7 @@ handle    number  name
   end;
 
   procedure create_long_line_package is
+    pragma autonomous_transaction;
   begin
     execute immediate 'create or replace package '||gc_long_line_package||' is
   procedure long_line;
@@ -117,6 +118,7 @@ end;';
   end;
 
   procedure drop_long_line_package is
+    pragma autonomous_transaction;
   begin
     execute immediate 'drop package '||gc_long_line_package;
   end;
