@@ -134,6 +134,9 @@ create or replace noneditionable type body ut_tap_reporter is
   overriding member procedure after_calling_run(self in out nocopy ut_tap_reporter, a_run in ut_run) as
   begin
     self.lvl := 0;
+    if a_run.get_support_info_flag() then
+      self.print_comment(ut_utils.gc_support_text || ': ' || ut_utils.gc_support_url);
+    end if;
   end;
 end;
 /

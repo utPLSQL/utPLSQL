@@ -22,7 +22,10 @@ create or replace noneditionable package ut_utils authid definer is
    */
 
   gc_version                 constant varchar2(50) := 'v3.2.4.4647-develop';
-    
+
+  gc_support_url             constant varchar2(100) := 'https://utplsql.org/support';
+  gc_support_text            constant varchar2(200) := 'Using utPLSQL at work? Get support and help keep it maintained';
+
   subtype t_executable_type      is varchar2(30);
   gc_before_all                  constant t_executable_type := 'beforeall';
   gc_before_each                 constant t_executable_type := 'beforeeach';

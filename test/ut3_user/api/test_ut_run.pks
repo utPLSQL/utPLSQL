@@ -181,6 +181,26 @@ create or replace package test_ut_run is
 
   --%endcontext
 
+  --%context(support_info)
+
+  --%displayname(Support line)
+  --%beforeall(create_ut3_user_tests)
+  --%afterall(drop_ut3_user_tests)
+
+  --%test(ut.run() procedure prints support line by default)
+  procedure run_proc_prints_support_info;
+
+  --%test(ut.run() procedure omits support line when a_support_info is false)
+  procedure run_proc_omits_support_info;
+
+  --%test(ut.run() function prints support line by default)
+  procedure run_func_prints_support_info;
+
+  --%test(ut.run() function omits support line when a_support_info is 0)
+  procedure run_func_omits_support_info;
+
+  --%endcontext
+
   --%context(run with paths in several schemas)
 
     --%beforeall(create_ut3_user_tests, create_test_suite_in_ut3_user)
