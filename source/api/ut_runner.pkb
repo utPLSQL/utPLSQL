@@ -73,7 +73,8 @@ create or replace noneditionable package body ut_runner is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
     l_run                     ut_run;
     l_coverage_schema_names   ut_varchar2_rows;
@@ -133,7 +134,8 @@ create or replace noneditionable package body ut_runner is
         a_test_file_mappings => set(a_test_file_mappings),
         a_client_character_set => a_client_character_set,
         a_random_test_order_seed => l_random_test_order_seed,
-        a_run_tags => a_tags
+        a_run_tags => a_tags,
+        a_support_info => a_support_info
       );
 
       ut_suite_manager.configure_execution_by_path(l_paths, l_run.items, l_random_test_order_seed, a_tags);

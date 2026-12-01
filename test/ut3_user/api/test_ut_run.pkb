@@ -935,6 +935,38 @@ Failures:%
 
     ut.expect(anydata.convertCollection(l_actual)).to_equal(anydata.convertCollection(l_expected));
   end;
+
+  procedure run_proc_prints_support_info is
+  begin
+    ut3_develop.ut.run('ut3_tester_helper.test_package_1');
+
+    ut.expect( ut3_tester_helper.main_helper.get_dbms_output_as_clob() ).to_be_like( '%' || reporters.gc_support_line || '%' );
+  end;
+
+  procedure run_proc_omits_support_info is
+  begin
+    ut3_develop.ut.run('ut3_tester_helper.test_package_1', a_support_info => false);
+
+    ut.expect( ut3_tester_helper.main_helper.get_dbms_output_as_clob() ).not_to_be_like( '%' || reporters.gc_support_line || '%' );
+  end;
+
+  procedure run_func_prints_support_info is
+    l_results ut3_develop.ut_varchar2_list;
+  begin
+    select * bulk collect into l_results
+      from table ( ut3_develop.ut.run('ut3_tester_helper.test_package_1') );
+
+    ut.expect( ut3_tester_helper.main_helper.table_to_clob(l_results) ).to_be_like( '%' || reporters.gc_support_line || '%' );
+  end;
+
+  procedure run_func_omits_support_info is
+    l_results ut3_develop.ut_varchar2_list;
+  begin
+    select * bulk collect into l_results
+      from table ( ut3_develop.ut.run('ut3_tester_helper.test_package_1', a_support_info => 0) );
+
+    ut.expect( ut3_tester_helper.main_helper.table_to_clob(l_results) ).not_to_be_like( '%' || reporters.gc_support_line || '%' );
+  end;
   
   procedure test_run_by_one_tag is
     l_results clob;

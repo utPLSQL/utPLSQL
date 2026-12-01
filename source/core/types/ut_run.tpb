@@ -24,7 +24,8 @@ create or replace noneditionable type body ut_run as
     a_test_file_mappings     ut_file_mappings := null,
     a_client_character_set   varchar2 := null,
     a_random_test_order_seed positive := null,
-    a_run_tags               varchar2 := null
+    a_run_tags               varchar2 := null,
+    a_support_info           boolean := true
   ) return self as result is
   begin
     self.run_paths := a_run_paths;
@@ -36,7 +37,13 @@ create or replace noneditionable type body ut_run as
     self.results_count := ut_results_counter();
     self.test_file_mappings := coalesce(a_test_file_mappings, ut_file_mappings());
     self.coverage_options := a_coverage_options;
+    self.support_info_flag := ut_utils.boolean_to_int(coalesce(a_support_info, true));
     return;
+  end;
+
+  member function get_support_info_flag return boolean is
+  begin
+    return ut_utils.int_to_boolean(self.support_info_flag);
   end;
 
   overriding member procedure mark_as_skipped(self in out nocopy ut_run,a_skip_reason in varchar2) is

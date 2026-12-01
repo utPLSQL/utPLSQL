@@ -244,6 +244,26 @@ create or replace package body test_tap_reporter as
 
   end include_context_with_skipped_tests;
 
+  procedure support_line_as_last_comment as
+    l_output_data       ut3_develop.ut_varchar2_list;
+  begin
+    select *
+      bulk collect into l_output_data
+    from table(ut3_develop.ut.run('test_reporters.passing_test',ut3_develop.ut_tap_reporter()));
+
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_output_data)).to_be_like('%' || chr(10) || '# ' || reporters.gc_support_line);
+  end support_line_as_last_comment;
+
+  procedure support_line_switched_off as
+    l_output_data       ut3_develop.ut_varchar2_list;
+  begin
+    select *
+      bulk collect into l_output_data
+    from table(ut3_develop.ut.run('test_reporters.passing_test',ut3_develop.ut_tap_reporter(), a_support_info => 0));
+
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_output_data)).not_to_be_like('%' || reporters.gc_support_line || '%');
+  end support_line_switched_off;
+
 
   procedure drop_help_tests as
     pragma autonomous_transaction;
