@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -886,6 +886,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#support-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Support line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#custom-reporters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1108,6 +1119,12 @@ Example of test report from TFS CI server.</p>
  - db object names<br>
  - etc.</p>
 </div>
+<h2 id="support-line">Support line<a class="headerlink" href="#support-line" title="Permanent link">&para;</a></h2>
+<p>utPLSQL is free and open source. Support and sponsorship provides funding for the project. To let teams know that commercial support is available and that their organization can help keep the project maintained, some reporters enrich their output with this line:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Using utPLSQL at work? Get support and help keep it maintained: https://utplsql.org/support
+</span></code></pre></div>
+<p>To switch the line off, call <code>ut.run</code> or <code>ut_runner.run</code> with <code>a_support_info =&gt; false</code> (or <code>a_support_info =&gt; 0</code> with <code>ut.run</code> functions).
+See <a href="running-unit-tests.html#switching-off-the-support-line">Switching off the support line</a>.</p>
 <h2 id="custom-reporters">Custom reporters<a class="headerlink" href="#custom-reporters" title="Permanent link">&para;</a></h2>
 <p>It is possible to add your own reporters by creating an appropriate object type. 
 In principle, it has to be a subtype of <code>ut_reporter_base</code>. However, if the reporter is expected to produce output consumable by a client oustside of the database (e.g. the data has to be reported to the screen or to a file), then you should base it on <code>ut_output_reporter_base</code> (which is a subtype of <code>ut_reporter_base</code>). In contrast, if you would like to create a reporter that, for example, saves the data to a database table, then it should be based directly on <code>ut_reporter_base</code>. (Currently, all reporters in the utPLSQL framework are based on <code>ut_output_reporter_base</code>.) Coverage reporters are based on <code>ut_coverage_reporter_base</code> (a subtype of <code>ut_output_reporter_base</code>).</p>
@@ -1118,8 +1135,8 @@ In principle, it has to be a subtype of <code>ut_reporter_base</code>. However, 
 <p>Please make sure that grants have been added and synonyms created for the custom reporter in order for reporter to be accessible the same way as other reporters.
 Assuming that reporter with name <code>customer_reporter</code> was created in schema <code>UT3</code></p>
 </div>
-<div class="language-sql highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="w">    </span><span class="k">grant</span><span class="w"> </span><span class="k">execute</span><span class="w"> </span><span class="k">on</span><span class="w"> </span><span class="n">ut3</span><span class="p">.</span><span class="n">custom_reporter</span><span class="w"> </span><span class="k">to</span><span class="w"> </span><span class="k">public</span><span class="p">;</span><span class="w">  </span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="k">create</span><span class="w"> </span><span class="k">or</span><span class="w"> </span><span class="k">replace</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">synonym</span><span class="w"> </span><span class="n">custom_reporter</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">ut3</span><span class="p">.</span><span class="n">custom_reporter</span><span class="p">;</span>
+<div class="language-sql highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">    </span><span class="k">grant</span><span class="w"> </span><span class="k">execute</span><span class="w"> </span><span class="k">on</span><span class="w"> </span><span class="n">ut3</span><span class="p">.</span><span class="n">custom_reporter</span><span class="w"> </span><span class="k">to</span><span class="w"> </span><span class="k">public</span><span class="p">;</span><span class="w">  </span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="k">create</span><span class="w"> </span><span class="k">or</span><span class="w"> </span><span class="k">replace</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">synonym</span><span class="w"> </span><span class="n">custom_reporter</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">ut3</span><span class="p">.</span><span class="n">custom_reporter</span><span class="p">;</span>
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -1153,7 +1170,7 @@ Assuming that reporter with name <code>customer_reporter</code> was created in s
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="September 28, 2026 17:15:58 UTC">September 28, 2026 17:15:58</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 12:24:31 UTC">December 1, 2026 12:24:31</span>
   </span>
 
     
