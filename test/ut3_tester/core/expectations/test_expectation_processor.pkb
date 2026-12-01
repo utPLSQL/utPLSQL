@@ -15,7 +15,7 @@ create or replace package body test_expectation_processor is
 353dfeb2f8        26  SCH_TEST.UT_EXPECTATION_RESULT
 cba2493ce0       112  SCH_TEST.UT_EXPECTATION
 3539881cf0        21  SCH_TEST.UT_EXPECTATION_NUMBER
-351a608008         7  package body ]'||gc_user||q'[.TEST_EXPECTATION_PROCESSOR
+351a608008         9  package body ]'||gc_user||q'[.TEST_EXPECTATION_PROCESSOR
 351a608018        12  package body ]'||gc_user||q'[.TEST_EXPECTATION_PROCESSOR
 351a608018        24  package body ]'||gc_user||q'[.TEST_EXPECTATION_PROCESSOR
 351a6862b8         6  anonymous block
@@ -36,7 +36,7 @@ cba24bfad0        75  SCH_TEST.UT_LOGICAL_SUITE
 ]';
     ut.expect(
         ut3_develop.ut_expectation_processor.who_called_expectation(l_stack_trace)
-    ).to_equal('at "'||gc_user||'.TEST_EXPECTATION_PROCESSOR", line 7 l_source_line varchar2(4000);
+    ).to_equal('at "'||gc_user||'.TEST_EXPECTATION_PROCESSOR", line 9 l_source_line varchar2(4000);
 at "'||gc_user||'.TEST_EXPECTATION_PROCESSOR", line 12
 at "'||gc_user||'.TEST_EXPECTATION_PROCESSOR", line 24');
   end;
