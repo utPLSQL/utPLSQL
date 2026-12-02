@@ -72,14 +72,11 @@ create or replace noneditionable package body ut_suite_cache_manager is
     select /*+ no_parallel */ distinct r.id
       bulk collect into l_results
       from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
-      join schema_items s
-        on s.object_owner = m.object_owner
-       and s.path = m.path
       join schema_items r
-        on r.object_owner = s.object_owner
-       and ( r.path = s.path or substr(s.path, 1, length(r.path) + 1) = r.path || '.' /* the selected row or its parent */ )
+        on r.object_owner = m.object_owner
+       and ( r.path = m.path or m.path like r.path || '.%' /* the selected row or its parent */ )
      where l_skip_access_check = 'Y'
-        or ( exists ( select 1 from all_objects a where a.owner = s.object_owner and a.object_name = s.object_name and a.object_type = 'PACKAGE' )
+        or ( exists ( select 1 from all_objects a where a.owner = m.object_owner and a.object_name = m.object_name and a.object_type = 'PACKAGE' )
              and exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
            );
     return l_results;
@@ -112,20 +109,20 @@ create or replace noneditionable package body ut_suite_cache_manager is
   begin
     with
       matched_rows as (
-        select /*+ no_parallel */ c.id, c.self_type, c.path, c.object_owner, c.object_name, c.line_no, c.tags
+        select /*+ no_parallel */ c.id, c.self_type, c.path, c.object_owner, c.object_name, c.line_no,
+               (select listagg(c_tags.column_value, ',') within group (order by c_tags.column_value) from table(c.tags) c_tags) as tags
           from &&ut3_owner..ut_suite_cache c
          where c.id in (select m.column_value from table(l_matched_ids) m)
       ),
       propagate_tags_from_ancestors as (
-        select c.id, c.self_type, c.path, c.object_owner, listagg(distinct c_tags.tag, ',') within group (order by c_tags.tag) as tags
+        select c.id, c.self_type, c.path, c.object_owner, case when c.tags is not null and t.tags is not null then c.tags||','||t.tags else coalesce(c.tags,t.tags) end as tags
           from matched_rows c
           left join matched_rows t
             on t.self_type in ('UT_SUITE','UT_SUITE_CONTEXT')
            and c.path like t.path||'.%' /* all descendants */
            and c.object_owner = t.object_owner
-         outer apply (select column_value tag from table(c.tags) union select column_value tag from table(t.tags) ) c_tags
          where c.self_type = 'UT_TEST'
-         group by c.id, c.self_type, c.path, c.object_owner
+         group by c.id, c.self_type, c.path, c.object_owner, case when c.tags is not null and t.tags is not null then c.tags||','||t.tags else coalesce(c.tags,t.tags) end
       ),
       filter_by_tags as (
         select x.path, x.object_owner

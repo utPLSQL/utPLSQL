@@ -20,7 +20,7 @@ create or replace noneditionable package body ut_suite_cache_macros as
   begin
     --names: "_" is not a wildcard, "*" is; suitepath patterns: "." and "$" are literal, "*" matches part of a path element
     return q'[
-      select p.path_id, i.object_owner, i.path
+      select p.path_id, i.object_owner, i.path, i.object_name
         from a_items i
         join a_paths p
           on i.object_owner = upper(p.schema_name)
@@ -31,14 +31,10 @@ create or replace noneditionable package body ut_suite_cache_macros as
                      or i.name like replace(replace(upper(p.procedure_name), '_', '\_'), '*', '%') escape '\'
                    )
              )
-          or ( instr(p.suite_path, '*') = 0
-               and ( i.path = p.suite_path or substr(i.path, 1, length(p.suite_path) + 1) = p.suite_path || '.' )
+          or ( instr(p.suite_path, '*') = 0 and ( i.path = p.suite_path or i.path like p.suite_path || '.%' )
              )
           or ( instr(p.suite_path, '*') > 0
-               and regexp_like(
-                     i.path,
-                     '^' || replace(replace(replace(p.suite_path, '.', '\.'), '$', '\$'), '*', '[[:alnum:]$#_]*')
-                   )
+               and regexp_like( i.path, '^' || replace(replace(replace(p.suite_path, '.', '\.'), '$', '\$'), '*', '[[:alnum:]$#_]*') )
              )]';
   end;
 
