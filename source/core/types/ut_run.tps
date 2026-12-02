@@ -26,6 +26,7 @@ create or replace noneditionable type ut_run under ut_suite_item (
   test_file_mappings             ut_file_mappings,
   client_character_set           varchar2(100),
   random_test_order_seed         number(38,0),
+  support_info_flag              integer(1),
   constructor function ut_run(
     self in out nocopy ut_run,
     a_items                  ut_suite_items := null,
@@ -34,8 +35,10 @@ create or replace noneditionable type ut_run under ut_suite_item (
     a_test_file_mappings     ut_file_mappings := null,
     a_client_character_set   varchar2 := null,
     a_random_test_order_seed positive := null,
-    a_run_tags               varchar2 := null
+    a_run_tags               varchar2 := null,
+    a_support_info           boolean := true
   ) return self as result,
+  member function get_support_info_flag return boolean,
   overriding member procedure mark_as_skipped(self in out nocopy ut_run,a_skip_reason in varchar2),
   overriding member function  do_execute(self in out nocopy ut_run) return boolean,
   overriding member procedure set_rollback_type(self in out nocopy ut_run, a_rollback_type integer, a_force boolean := false),

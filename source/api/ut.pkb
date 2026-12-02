@@ -135,7 +135,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) is
     pragma autonomous_transaction;
   begin
@@ -158,7 +159,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      ut_utils.int_to_boolean(a_support_info)
     );
     rollback;
   end;
@@ -179,7 +181,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) is
     pragma autonomous_transaction;
   begin
@@ -203,7 +206,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      ut_utils.int_to_boolean(a_support_info)
     );
     rollback;
   end;
@@ -253,7 +257,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter  ut_reporter_base := a_reporter;
     l_results   sys_refcursor;
@@ -274,7 +279,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -301,7 +307,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter  ut_reporter_base := a_reporter;
     l_results   sys_refcursor;
@@ -322,7 +329,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -350,7 +358,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter  ut_reporter_base := a_reporter;
     l_results   sys_refcursor;
@@ -371,7 +380,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -399,7 +409,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter  ut_reporter_base := a_reporter;
     l_results   sys_refcursor;
@@ -420,7 +431,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -448,7 +460,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter     ut_reporter_base := a_reporter;
     l_results      sys_refcursor;
@@ -469,7 +482,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -497,7 +511,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined is
     l_reporter  ut_reporter_base := a_reporter;
     l_results   sys_refcursor;
@@ -518,7 +533,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr    
+      a_exclude_object_expr,
+      a_support_info
     );
     if l_reporter is of (ut_output_reporter_base) then
       l_results := treat(l_reporter as ut_output_reporter_base).get_lines_cursor();
@@ -547,7 +563,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
     l_reporter  ut_reporter_base := a_reporter;
   begin
@@ -571,7 +588,8 @@ create or replace noneditionable package body ut is
         a_include_schema_expr,
         a_include_object_expr,
         a_exclude_schema_expr,
-        a_exclude_object_expr
+        a_exclude_object_expr,
+        a_support_info
       );
     else
       run_autonomous(
@@ -590,7 +608,8 @@ create or replace noneditionable package body ut is
         a_include_schema_expr,
         a_include_object_expr,
         a_exclude_schema_expr,
-        a_exclude_object_expr          
+        a_exclude_object_expr,
+        ut_utils.boolean_to_int(a_support_info)
       );
     end if;
     if l_reporter is of (ut_output_reporter_base) then
@@ -616,7 +635,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
     l_reporter  ut_reporter_base := a_reporter;
   begin
@@ -637,7 +657,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      a_support_info
     );
   end;
 
@@ -657,7 +678,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
   begin
     ut.run(
@@ -677,7 +699,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      a_support_info
     );
   end;
 
@@ -697,7 +720,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
   begin
     ut.run(
@@ -717,7 +741,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      a_support_info
     );
   end;
 
@@ -738,7 +763,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
   begin
     ut.run(
@@ -758,7 +784,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr  
+      a_exclude_object_expr,
+      a_support_info
     );
   end;
 
@@ -779,7 +806,8 @@ create or replace noneditionable package body ut is
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   ) is
   begin
     ut.run(
@@ -799,7 +827,8 @@ create or replace noneditionable package body ut is
       a_include_schema_expr,
       a_include_object_expr,
       a_exclude_schema_expr,
-      a_exclude_object_expr        
+      a_exclude_object_expr,
+      a_support_info
     );
   end;
 

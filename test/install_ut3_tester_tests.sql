@@ -26,6 +26,7 @@ alter session set plsql_optimize_level=0;
 @@ut3_tester/core/test_output_buffer.pks
 @@ut3_tester/core/test_suite_builder.pks
 @@ut3_tester/core/test_ut_metadata.pks
+@@ut3_tester/core/test_coverage_report_html_helper.pks
 
 
 @@ut3_tester/core.pkb
@@ -46,6 +47,7 @@ alter session set plsql_optimize_level=0;
 @@ut3_tester/core/test_output_buffer.pkb
 @@ut3_tester/core/test_suite_builder.pkb
 @@ut3_tester/core/test_ut_metadata.pkb
+@@ut3_tester/core/test_coverage_report_html_helper.pkb
 
 
 

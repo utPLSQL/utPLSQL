@@ -45,6 +45,12 @@ create or replace package test_tap_reporter as
   --%test(Include context with only skipped tests in output)
   procedure include_context_with_skipped_tests;
 
+  --%test(Prints support line as the last comment)
+  procedure support_line_as_last_comment;
+
+  --%test(Omits support line when switched off)
+  procedure support_line_switched_off;
+
 
   --%afterall
   procedure drop_help_tests;

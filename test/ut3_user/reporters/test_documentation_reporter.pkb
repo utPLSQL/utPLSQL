@@ -52,7 +52,29 @@ Finished in % seconds
       )
     );
     l_actual := ut3_tester_helper.main_helper.table_to_clob(l_results);
-    ut.expect(l_actual).to_be_like(l_expected);  
+    ut.expect(l_actual).to_be_like(l_expected);
+  end;
+
+  procedure report_prints_support_line is
+    l_results   ut3_develop.ut_varchar2_list;
+  begin
+    select *
+    bulk collect into l_results
+    from table( ut3_develop.ut.run( 'test_reporters', ut3_develop.ut_documentation_reporter() ) );
+
+    ut.expect( ut3_tester_helper.main_helper.table_to_clob(l_results) ).to_be_like(
+      '%0 warning(s)' || chr(10) || reporters.gc_support_line || chr(10) || ' %'
+    );
+  end;
+
+  procedure report_omits_support_line is
+    l_results   ut3_develop.ut_varchar2_list;
+  begin
+    select *
+    bulk collect into l_results
+    from table( ut3_develop.ut.run( 'test_reporters', ut3_develop.ut_documentation_reporter(), a_support_info => 0 ) );
+
+    ut.expect( ut3_tester_helper.main_helper.table_to_clob(l_results) ).not_to_be_like( '%' || reporters.gc_support_line || '%' );
   end;
 
 end;

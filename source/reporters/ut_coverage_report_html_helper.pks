@@ -36,7 +36,8 @@ create or replace noneditionable package ut_coverage_report_html_helper authid c
     a_assets_path   varchar2,
     a_project_name  varchar2 := null,
     a_command_line  varchar2 := null,
-    a_charset       varchar2 := null
+    a_charset       varchar2 := null,
+    a_support_info  boolean := true
   ) return ut_varchar2_rows;
 
 end;

@@ -216,6 +216,9 @@ create or replace noneditionable type body ut_documentation_reporter is
     if a_run.random_test_order_seed is not null then
       self.print_text('Tests were executed with random order seed '''||a_run.random_test_order_seed||'''.');
     end if;
+    if a_run.get_support_info_flag() then
+      self.print_cyan_text(ut_utils.gc_support_text || ': ' || ut_utils.gc_support_url);
+    end if;
     self.print_text(' ');
     (self as ut_reporter_base).after_calling_run(a_run);
   end;
