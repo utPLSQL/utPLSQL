@@ -111,7 +111,6 @@ create or replace noneditionable package body ut_suite_cache_manager is
     The collections are fetched into collection variables and assigned in PL/SQL.
     Fetching objects with collection attributes built in SQL (value(c) or a constructor) is several times slower,
     and slows down further after the first such fetch in a session.
-    The tags are fetched as a value (cast/multiset), keeping null tags null: the tags column is returned as a locator, which is slow to fetch in the same way.
   */
   procedure add_collections(
     a_rows               in out nocopy ut_suite_cache_rows,
@@ -143,8 +142,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
     end loop;
 
     if a_with_executables then
-      select /*+ no_parallel */ c.id,
-             case when c.tags is not null then cast(multiset(select t.column_value from table(c.tags) t) as &&ut3_owner..ut_varchar2_rows) end,
+      select /*+ no_parallel */ c.id, c.tags,
              c.warnings, c.expected_error_codes,
              c.before_all_list, c.after_all_list, c.before_each_list, c.before_test_list, c.after_each_list, c.after_test_list
         bulk collect into l_fetched_ids, l_tags, l_warnings, l_error_codes,
@@ -152,8 +150,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
         from &&ut3_owner..ut_suite_cache c
        where c.id in (select i.column_value from table(l_ids) i);
     else
-      select /*+ no_parallel */ c.id,
-             case when c.tags is not null then cast(multiset(select t.column_value from table(c.tags) t) as &&ut3_owner..ut_varchar2_rows) end
+      select /*+ no_parallel */ c.id, c.tags
         bulk collect into l_fetched_ids, l_tags
         from &&ut3_owner..ut_suite_cache c
        where c.id in (select i.column_value from table(l_ids) i);

@@ -264,7 +264,9 @@ What the benchmark showed about reading the suite cache, worth keeping in mind w
   and `rows fetched via callback`). A new cursor does not help; a new session does.
   Fetching the same nested table columns into collection variables (`select c.before_all_list, ... bulk collect into l_before_all, ...`)
   and assigning them to the rows in PL/SQL takes about 0.3 s and does not slow down.
-- **The tags column is returned as a locator** (`return as locator` in `ut_suite_cache.sql`). Fetching it slows down in the same way,
-  also into a collection variable (16 ms, then 800 ms); `cast(multiset(select ... from table(c.tags)) as ut_varchar2_rows)` does not.
+- **Nested tables returned as locators.** A nested table column was stored `return as locator` and slowed down in the same way when fetched,
+  also into a collection variable: for 12000 rows, 15 ms on the first fetch in a session and about 300 ms on every later one.
+  Stored `return as value` (the default), the same fetch takes about 25 ms every time, and NULL collections stay NULL.
+  All nested table columns of `ut_suite_cache`, `tags` included, are now stored as values and fetched directly.
 - **`multiset union distinct`** of two collections of 12000 and 2100 numbers took 1.2 s: its time grows with the square of the size.
   A SQL `union` or `distinct` of the same numbers takes a few milliseconds.
