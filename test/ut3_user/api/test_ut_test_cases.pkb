@@ -53,6 +53,12 @@ end;~', '<name>', a_name), '<body>', a_body);
     execute immediate 'create or replace type test_case_pair force as object (amount number, half number)';
     execute immediate 'create or replace type test_case_numbers force as table of number';
     execute immediate 'create table test_case_rows (a_amount number, a_half number)';
+    -- the rows a --%testcasesource function reads exist before the run
+    execute immediate 'create table test_case_source_rows (a_amount number, a_half number)';
+    execute immediate 'insert into test_case_source_rows values (10, 5)';
+    execute immediate 'insert into test_case_source_rows values (3, 2)';
+    execute immediate 'insert into test_case_source_rows values (4, 2)';
+    commit;
 
     execute immediate q'~create or replace function get_discount(
   a_order_total   number,
@@ -177,6 +183,7 @@ end;~';
   --%test(Not JSON)
   --%testcase(1, 2)
   --%testcase([1, 2])
+  --%testcase([1, 2)
   procedure not_json(a_first number, a_second number);
 
   --%test(Half of {a_amount} is {a_half})
@@ -348,10 +355,17 @@ end;~';
 
     execute immediate q'~create or replace package tc_json_source as
   --%suite(JSON sources)
-  --%beforeall(fill_rows)
+  --%beforeall(set_up)
+  --%afterall(tear_down)
 
   c_limit constant number := 100;
-  procedure fill_rows;
+  procedure set_up;
+  procedure tear_down;
+
+  --%test(Before beforeall)
+  --%testcasesource(get_set_up_done)
+  procedure before_beforeall(a_set_up_done number);
+  function get_set_up_done return json_array_t;
 
   --%test(Half of {a_amount} from table is {a_half})
   --%testcasesource(get_rows)
@@ -462,11 +476,23 @@ end;~';
   procedure plain;
 end;~';
     execute immediate q'~create or replace package body tc_json_source as
-  procedure fill_rows is
+  g_set_up_done number := 0;
+  procedure set_up is
   begin
-    insert into test_case_rows values (10, 5);
-    insert into test_case_rows values (3, 2);
-    insert into test_case_rows values (4, 2);
+    g_set_up_done := 1;
+  end;
+  procedure tear_down is
+  begin
+    g_set_up_done := 0;
+  end;
+  procedure before_beforeall(a_set_up_done number) is
+  begin
+    ut3_develop.ut.expect(a_set_up_done).to_equal(0);
+    ut3_develop.ut.expect(g_set_up_done).to_equal(1);
+  end;
+  function get_set_up_done return json_array_t is
+  begin
+    return json_array_t('[[' || g_set_up_done || ']]');
   end;
   procedure check_half(a_amount number, a_half number) is
   begin
@@ -481,7 +507,7 @@ end;~';
   begin
     select json_arrayagg(json_object('a_amount' value a_amount, 'a_half' value a_half) order by a_amount returning clob)
       into l_json
-      from test_case_rows;
+      from test_case_source_rows;
     return json_array_t(nvl(l_json, '[]'));
   end;
   procedure from_other_package(a_amount number, a_half number) is
@@ -712,6 +738,7 @@ end;~';
       execute immediate 'drop ' || r.object_type || ' ' || r.object_name;
     end loop;
     execute immediate 'drop table test_case_rows purge';
+    execute immediate 'drop table test_case_source_rows purge';
     execute immediate 'drop type test_case_numbers';
     execute immediate 'drop type test_case_pair';
   end;
@@ -904,9 +931,10 @@ end;~';
   procedure testcase_not_json is
   begin
     ut.expect(run_report('tc_inline.not_json')).to_be_like(
-      '%Not JSON (1, 2) [%Not JSON (1, 2) [%' ||
+      '%Not JSON (1, 2) [%Not JSON (1, 2) [%Not JSON ([1, 2) [%' ||
       'not_json[1]%Invalid JSON test case: a JSON array or object is expected.%' ||
-      '2 tests, 0 failed, 1 errored, 0 disabled, 0 warning(s)%'
+      'not_json[3]%Invalid JSON test case: it is not valid JSON.%' ||
+      '3 tests, 0 failed, 2 errored, 0 disabled, 0 warning(s)%'
     );
   end;
 
@@ -948,8 +976,9 @@ end;~';
     ut.expect(l_count).to_equal(1);
   end;
 
-  procedure source_json_after_beforeall is
+  procedure source_json_before_beforeall is
   begin
+    ut.expect(run_report('tc_json_source.before_beforeall')).to_be_like('%1 tests, 0 failed, 0 errored%');
     ut.expect(run_report('tc_json_source.from_table')).to_be_like(
       '%Half of 3 from table is 2 [% (FAILED - 1)%Half of 4 from table is 2 [%Half of 10 from table is 5 [%' ||
       '%1) from_table[1]%3 tests, 1 failed, 0 errored%'
@@ -1101,10 +1130,9 @@ end;~';
   end;
 
   procedure source_case_number_too_high is
+    l_results ut3_develop.ut_varchar2_list;
   begin
-    ut.expect(run_report('tc_json_source.from_table[9]')).to_be_like(
-      '%Test case 9 doesn''t exist, the --%testcasesource function returned 3 test case(s).%0 tests, 0 failed, 0 errored, 0 disabled, 1 warning(s)%'
-    );
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_json_source.from_table[9]'));
   end;
 
   procedure source_case_number_on_plain_test is
@@ -1133,7 +1161,13 @@ end;~';
       select 'HALF[3]', 'Half of 3 is 2', 'UT_TEST', 'tc_inline.half[3]' from dual union all
       select 'HALF[4]', 'Half of 8 is 4', 'UT_TEST', 'tc_inline.half[4]' from dual union all
       select 'HALF[5]', 'Half of 1 is 1', 'UT_TEST', 'tc_inline.half[5]' from dual union all
-      select 'FROM_TABLE', 'Half of {a_amount} from table is {a_half}', 'UT_TEST', 'tc_json_source.from_table' from dual;
+      select 'FROM_TABLE[1]', 'Half of 3 from table is 2', 'UT_TEST', 'tc_json_source.from_table[1]' from dual union all
+      select 'FROM_TABLE[2]', 'Half of 4 from table is 2', 'UT_TEST', 'tc_json_source.from_table[2]' from dual union all
+      select 'FROM_TABLE[3]', 'Half of 10 from table is 5', 'UT_TEST', 'tc_json_source.from_table[3]' from dual union all
+      -- a function that fails: the test that errors when it runs
+      select 'FAILING_FUNCTION', 'Failing function', 'UT_TEST', 'tc_json_source.failing_function' from dual union all
+      -- a disabled test doesn't call its function
+      select 'DISABLED_SOURCE', 'Disabled', 'UT_TEST', 'tc_json_source.disabled_source' from dual;
     open l_actual for
       select item_name, item_description, item_type, path
         from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_INLINE'))
@@ -1141,8 +1175,16 @@ end;~';
        union all
       select item_name, item_description, item_type, path
         from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_JSON_SOURCE'))
-       where item_name = 'FROM_TABLE';
+       where regexp_like(item_name, '^(FROM_TABLE|FAILING_FUNCTION|DISABLED_SOURCE|EMPTY_ARRAY)(\[|$)');
     ut.expect(l_actual).to_equal(l_expected).unordered();
+
+    open l_expected for
+      select 'FROM_TABLE[2]' item_name, 'Half of 4 from table is 2' item_description from dual;
+    open l_actual for
+      select item_name, item_description
+        from table(ut3_develop.ut_runner.get_suites_info('ut3_user.tc_json_source.from_table[2]'))
+       where item_type = 'UT_TEST';
+    ut.expect(l_actual).to_equal(l_expected);
   end;
 
   procedure runner_is_test is

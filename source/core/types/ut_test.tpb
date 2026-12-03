@@ -45,6 +45,7 @@ create or replace noneditionable type body ut_test as
     self.results_count.set_counter_values(self.result);
     self.end_time := self.start_time;
     ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
+    ut_test_case_values.remove_json(self.path);
   end;
 
   overriding member function do_execute(self in out nocopy ut_test) return boolean is
@@ -56,6 +57,10 @@ create or replace noneditionable type body ut_test as
 
     if self.get_disabled_flag() then
       mark_as_skipped(self.disabled_reason);
+    elsif self.parent_error_stack_trace is not null then
+      -- set when the suite was built, as the --%testcasesource function failed
+      mark_as_errored(self.parent_error_stack_trace);
+      l_no_errors := false;
     else
       self.start_time := current_timestamp;
       ut_event_manager.trigger_event(ut_event_manager.gc_before_test, self);
@@ -94,6 +99,7 @@ create or replace noneditionable type body ut_test as
       self.calc_execution_result();
       self.end_time := current_timestamp;
       ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
+      ut_test_case_values.remove_json(self.path);
     end if;
     return l_no_errors;
   end;
@@ -125,6 +131,7 @@ create or replace noneditionable type body ut_test as
     self.calc_execution_result();
     self.end_time := self.start_time;
     ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
+    ut_test_case_values.remove_json(self.path);
   end;
 
   overriding member function get_error_stack_traces(self ut_test) return ut_varchar2_list is
@@ -175,12 +182,7 @@ create or replace noneditionable type body ut_test as
     return l_results;
   end;
 
-  overriding member function has_test_case_source(self in ut_test) return boolean is
-  begin
-    return self.item.call_source is not null and self.item.call_source_row is null;
-  end;
-
-  member function get_source_test_cases(self in ut_test) return ut_suite_items is
+  member function get_source_test_cases(self in ut_test, a_keep_values boolean := true) return ut_suite_items is
     l_parts         ut_varchar2_list := ut_utils.string_to_table(upper(self.item.call_source), '.');
     l_owner         varchar2(128 char);
     l_package       varchar2(128 char);
@@ -253,7 +255,9 @@ create or replace noneditionable type body ut_test as
       l_test.path := self.path || '[' || (i + 1) || ']';
       l_test.description := ut_test_case_json.get_test_case_description(self.description, l_json, l_names);
       l_test.item.call_source_row := i + 1;
-      ut_test_case_values.set_json(l_test.path, l_json);
+      if a_keep_values then
+        ut_test_case_values.set_json(l_test.path, l_json);
+      end if;
       l_result.extend;
       l_result(l_result.last) := l_test;
     end loop;

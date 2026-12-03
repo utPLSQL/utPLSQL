@@ -77,12 +77,8 @@ create or replace noneditionable package body ut_test_case_json as
           l_object.get(l_keys(i)), case when l_object.get(l_keys(i)).is_string then l_object.get_clob(l_keys(i)) end
         );
       end loop;
-    else
-      -- a test case that is no JSON array or object errors when it runs, but is shown with its value
-      a_names.extend;
-      a_values.extend;
-      a_values(1) := dbms_lob.substr(l_element.to_clob, ut_utils.gc_max_storage_varchar2_len);
     end if;
+    -- a scalar can't be parsed: get_test_case_description shows it as it is
   end;
 
   function get_test_case_description(

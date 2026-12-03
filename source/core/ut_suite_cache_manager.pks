@@ -76,13 +76,13 @@ create or replace noneditionable package ut_suite_cache_manager authid current_u
   ) return ut_key_value_pairs;
 
   /*
-  * Retrieves information about the suite items matching the paths, as get_suite_rows does without tags.
+  * Retrieves the suite items matching the paths, as get_suite_rows does without tags and without executables.
   * Not to be used publicly. Used internally for ut_runner.get_suites_info.
   */
   function get_suites_info(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
-  ) return ut_suite_items_info;
+  ) return ut_suite_cache_rows;
   
   /*
   * Retrieves list of cached suite packages.

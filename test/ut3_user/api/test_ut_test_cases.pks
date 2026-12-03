@@ -94,8 +94,8 @@ create or replace package test_ut_test_cases is
 
   --%context(--%testcasesource returning JSON)
 
-    --%test(Calls the function after beforeall and runs one test case per element)
-    procedure source_json_after_beforeall;
+    --%test(Calls the function before beforeall and runs one test case per element)
+    procedure source_json_before_beforeall;
 
     --%test(Calls a function of another package and a function with default arguments)
     procedure source_json_function_reference;
@@ -136,7 +136,8 @@ create or replace package test_ut_test_cases is
     --%test(Runs single test cases given by path, and all when the test is also given as a whole)
     procedure source_single_case_by_path;
 
-    --%test(Gives a warning for a test case number beyond the test cases the function returned)
+    --%test(Raises an error for a test case number beyond the test cases the function returned)
+    --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
     procedure source_case_number_too_high;
 
     --%test(Raises an error for a test case number of a test without test cases)
@@ -147,7 +148,7 @@ create or replace package test_ut_test_cases is
 
   --%context(ut_runner)
 
-    --%test(get_suites_info lists each --%testcase as a test and a --%testcasesource test once)
+    --%test(get_suites_info lists the test cases of --%testcase and --%testcasesource that a run executes)
     procedure runner_get_suites_info;
 
     --%test(is_test finds tests with --%testcase and --%testcasesource)

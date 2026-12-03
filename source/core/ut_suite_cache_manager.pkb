@@ -125,7 +125,8 @@ create or replace noneditionable package body ut_suite_cache_manager is
                       or whose package the user can't access (with a warning in that case)
     - ordered:        the hierarchy sorted depth first by schema, then by line number, or by a hash of the path when a_random_seed is given
     The tag expression is evaluated per test by ut_suite_tag_filter.is_matching, so the statement is static SQL.
-    Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs.
+    Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs,
+    except the test item of tests with a --%testcasesource.
   */
   function select_suite_rows(
     a_schema_paths       ut_path_items,
@@ -231,7 +232,9 @@ create or replace noneditionable package body ut_suite_cache_manager is
                  c.line_no, c.parse_time, c.description, c.rollback_type, c.disabled_flag, c.disabled_reason,
                  null,
                  null, null, null, null, null, null,
-                 null, c.tags, null
+                 null, c.tags,
+                 --the test item of a test with a --%testcasesource, to list its test cases
+                 case when c.item.call_source is not null then c.item end
                )
              else &&ut3_owner..ut_suite_cache_row(
                     null, 'UT_LOGICAL_SUITE', o.path, o.object_owner, o.object_name, o.object_name,
@@ -273,29 +276,12 @@ create or replace noneditionable package body ut_suite_cache_manager is
     return select_suite_rows(a_schema_paths, a_skip_access_check, a_tags, a_random_seed, a_with_executables => true);
   end;
 
-  function get_suite_items_info(
-    a_suite_cache_items ut_suite_cache_rows
-  ) return ut_suite_items_info is
-    l_results      ut_suite_items_info;
-  begin
-    select /*+ no_parallel */ &&ut3_owner..ut_suite_item_info(
-             c.object_owner, c.object_name, c.name,
-             c.description, c.self_type, c.line_no,
-             c.path, c.disabled_flag, c.disabled_reason, c.tags
-             )
-      bulk collect into l_results
-      from table(a_suite_cache_items) c;
-      return l_results;
-  end;
-
   function get_suites_info(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
-  ) return ut_suite_items_info is
+  ) return ut_suite_cache_rows is
   begin
-    return get_suite_items_info(
-      select_suite_rows(a_schema_paths, a_skip_access_check, a_tags => null, a_random_seed => null, a_with_executables => false)
-    );
+    return select_suite_rows(a_schema_paths, a_skip_access_check, a_tags => null, a_random_seed => null, a_with_executables => false);
   end;
 
   function get_schema_parse_time(a_schema_name varchar2) return timestamp result_cache is

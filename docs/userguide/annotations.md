@@ -517,8 +517,11 @@ The function (the procedure `discount_by_customer_type` is the same as above):
 
 It gives the same test cases and descriptions as the `--%testcase` example above.
 
-- The function is called when the suite runs, after its `--%beforeall` procedures, so it sees the data they create. It is called once, and the test cases it returns are kept in memory
-  until they have run, so changes to the data in `--%beforeeach`, `--%beforetest` or earlier test cases don't affect later test cases.
+- The function is called once, before the run starts and before any `--%beforeall`, so all test cases are known before any test code runs,
+  and the number of test cases doesn't depend on the run. The data the function reads must exist before the run; data that `--%beforeall`,
+  `--%beforeeach` or earlier test cases create or change doesn't affect the test cases.
+- `ut_runner.get_suites_info` and reporters that list all tests before the run, such as `ut_realtime_reporter`, list each test case,
+  as for `--%testcase`. `ut_runner.get_suites_info` calls the function for that.
 - A JSON array can be written as a literal, or built with SQL (`json_array`, `json_object`, `json_arrayagg`) or the PL/SQL JSON API (`json_array_t`, `json_object_t`),
   which can use `sysdate`, constants and data from tables. `json_arrayagg` returns `null` when there are no rows, and `json_array_t` can't parse `null`,
   so wrap it with `nvl`: `return json_array_t(nvl(l_json, '[]'));`. A function that returns `null` has no test cases.
@@ -531,20 +534,19 @@ It gives the same test cases and descriptions as the `--%testcase` example above
   makes only that test case error, as described for `--%testcase`.
 - A disabled test doesn't call its function.
 - `--%testcasesource` can't be combined with `--%testcase` on the same procedure.
-- `ut_runner.get_suites_info` and reporters that list all tests before the run, such as `ut_realtime_reporter`, list the test once,
-  as its test cases are only known when the suite runs; the test cases are reported when they run.
 - A single test case can be run by path, for example `ut.run('test_get_discount.discount_by_customer_type[2]')`:
   the function is called, and only its second test case runs. The number refers to the order in which the function returns
   the test cases, so it selects the same test case only as long as the function returns the same test cases in the same order.
-  A number beyond the test cases the function returns gives a warning. When the test is also selected as a whole
+  A number beyond the test cases the function returns raises an error, like a test that doesn't exist. When the test is also selected as a whole
   (e.g. by its package), all its test cases run.
 
 !!! note "Deterministic test cases"
     A function that uses `sysdate`, `systimestamp`, sequences or data from tables isn't deterministic: it can return other test cases in each run.
     Such tests aren't repeatable: a test can fail in one run and pass in the next, and the same number (e.g. `[2]`) can select another test case.
     Make such tests pass in every run: derive the expected values from the same inputs (e.g. both from `sysdate`),
-    and read test data that `--%beforeall` creates rather than data that changes between runs.
-    The function should also have no side effects, as it is called in each run: don't change data in it, use `--%beforeall` for that.
+    and read test data that doesn't change between runs.
+    The function should also have no side effects, as it is called in each run and by `ut_runner.get_suites_info`:
+    don't change data in it, use `--%beforeall` for that.
 
 #### JSON values
 
