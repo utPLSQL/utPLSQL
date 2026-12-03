@@ -294,7 +294,7 @@ create or replace noneditionable package body ut_suite_manager is
             from table(a_schema_paths) sp
         ),
         suite_items as (
-          select r.object_owner, r.object_name, r.name, r.path
+          select r.id, r.object_owner, r.object_name, r.name, r.path
             from table(a_suite_rows) r
         )
       select /*+ no_parallel */ p.schema_name, p.object_name, p.procedure_name, p.suite_path

@@ -48,13 +48,16 @@ create or replace noneditionable package body ut_suite_cache_manager is
   /*
     Returns ids of the cache rows the paths select (wildcards included, see ut_suite_cache_macros.match_paths)
     and of their parents, only for packages the invoking user can access, unless a_skip_access_check is true.
-    A separate statement, as a SQL macro cannot be used inside a WITH clause (ORA-64630).
+    The path of a parent is the path of the row without its last element, so the paths of all parents
+    are generated from the paths of the selected rows and joined with the cache by equality.
+    Two statements, as a SQL macro cannot be used inside a WITH clause (ORA-64630) and generating the paths needs one.
   */
   function get_matched_ids(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
   ) return ut_integer_list is
-    l_results            ut_integer_list;
+    l_matched_ids        ut_integer_list;
+    l_parent_ids         ut_integer_list;
     l_skip_access_check  varchar2(1) := case when a_skip_access_check then 'Y' else 'N' end;
   begin
     --all_objects is used only in the main query: in a WITH clause of a statement with a SQL macro it raises ORA-00942
@@ -69,28 +72,46 @@ create or replace noneditionable package body ut_suite_cache_manager is
           from &&ut3_owner..ut_suite_cache c
          where c.object_owner in (select upper(p.schema_name) from path_items p)
       )
-    select /*+ no_parallel */ distinct r.id
-      bulk collect into l_results
+    select /*+ no_parallel */ distinct m.id
+      bulk collect into l_matched_ids
       from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
-      join schema_items r
-        on r.object_owner = m.object_owner
-       and ( r.path = m.path or m.path like r.path || '.%' /* the selected row or its parent */ )
      where l_skip_access_check = 'Y'
-        or ( exists ( select 1 from all_objects a where a.owner = m.object_owner and a.object_name = m.object_name and a.object_type = 'PACKAGE' )
-             and exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
+        or exists ( select 1 from all_objects a where a.owner = m.object_owner and a.object_name = m.object_name and a.object_type = 'PACKAGE' );
+
+    with
+      parent_paths(object_owner, path) as (
+        select /*+ no_parallel */ distinct c.object_owner, substr(c.path, 1, instr(c.path, '.', -1) - 1)
+          from &&ut3_owner..ut_suite_cache c
+         where c.id in (select m.column_value from table(l_matched_ids) m)
+           and instr(c.path, '.') > 0
+        union all
+        select p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from parent_paths p
+         where instr(p.path, '.') > 0
+      )
+    select /*+ no_parallel */ r.id
+      bulk collect into l_parent_ids
+      from &&ut3_owner..ut_suite_cache r
+     where (r.object_owner, r.path) in (select p.object_owner, p.path from parent_paths p)
+       and ( l_skip_access_check = 'Y'
+             or exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
            );
-    return l_results;
+
+    return l_matched_ids multiset union distinct l_parent_ids;
   end;
 
   /*
     Returns suite items for the paths, sorted bottom up, so that reconstruct_from_cache in ut_suite_manager
     can build the suite hierarchy in a single pass. The statement:
     - matched_rows:   the rows from get_matched_ids
-    - tagged_rows:    when tags are given, the rows having a test matching the tag expression below them (or being one);
-                      a test inherits the tags of the suites and contexts above it
+    - test_paths:     when tags are given, the path of each test and the paths above it
+    - test_tags:      the tags of each test together with the tags of the suites and contexts above it
+    - tagged_rows:    without tags, all matched rows; with tags, the tests matching the tag expression and the rows above them
     - logical_suites: suites for the parts of the suitepaths that have no package behind them,
                       or whose package the user can't access (with a warning in that case)
     - ordered:        the hierarchy sorted depth first by schema, then by line number, or by a hash of the path when a_random_seed is given
+    The path of the item above a row is the path of the row without its last element, so the paths above a row are generated
+    by the recursive test_paths and suite_parents, and all joins on paths are equality joins.
     The tag expression is evaluated per test by ut_suite_tag_filter.is_matching, so the statement is static SQL.
     Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs.
   */
@@ -114,51 +135,62 @@ create or replace noneditionable package body ut_suite_cache_manager is
           from &&ut3_owner..ut_suite_cache c
          where c.id in (select m.column_value from table(l_matched_ids) m)
       ),
-      propagate_tags_from_ancestors as (
-        select c.id, c.self_type, c.path, c.object_owner, case when c.tags is not null and t.tags is not null then c.tags||','||t.tags else coalesce(c.tags,t.tags) end as tags
-          from matched_rows c
-          left join matched_rows t
-            on t.self_type in ('UT_SUITE','UT_SUITE_CONTEXT')
-           and c.path like t.path||'.%' /* all descendants */
-           and c.object_owner = t.object_owner
-         where c.self_type = 'UT_TEST'
-         group by c.id, c.self_type, c.path, c.object_owner, case when c.tags is not null and t.tags is not null then c.tags||','||t.tags else coalesce(c.tags,t.tags) end
+      test_paths(id, object_owner, path) as (
+        select t.id, t.object_owner, t.path
+          from matched_rows t
+         where t.self_type = 'UT_TEST'
+           and l_tags is not null
+        union all
+        select p.id, p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from test_paths p
+         where instr(p.path, '.') > 0
       ),
-      filter_by_tags as (
-        select x.path, x.object_owner
-          from propagate_tags_from_ancestors x
-         where &&ut3_owner..ut_suite_tag_filter.is_matching(x.tags, l_tags) = 1
+      test_tags as (
+        --the path of a test is one of its test_paths, so its own tags are included
+        select p.id, listagg(distinct r.tags, ',') within group (order by r.tags) as tags
+          from test_paths p
+          join matched_rows r
+            on r.object_owner = p.object_owner
+           and r.path = p.path
+         group by p.id
       ),
       tagged_rows as (
-        select /*+ no_expand */ item.*
-          from matched_rows item
+        select r.*
+          from matched_rows r
          where l_tags is null
-            or exists (
-                 select 1
-                   from filter_by_tags tst
-                  where tst.path||'.' like item.path || '.%' /* all descendants and self */
-                    and tst.object_owner = item.object_owner
+        union all
+        select r.*
+          from matched_rows r
+         where (r.object_owner, r.path) in (
+                 select p.object_owner, p.path
+                   from test_paths p
+                  where p.id in (
+                          select t.id
+                            from test_tags t
+                           where &&ut3_owner..ut_suite_tag_filter.is_matching(t.tags, l_tags) = 1
+                        )
                )
       ),
-      suitepaths as (
-        select distinct substr(c.path,1,instr(c.path,'.',-1)-1) as suitepath, c.path, c.object_owner
-          from tagged_rows c
-         where c.self_type = 'UT_SUITE'
-      ),
-      gen as (
-        --not xmltable('1 to 20'): together with the recursive "ordered" below it makes the parse hang or fail with ORA-07445 [qmxtrProcCorrOpn] on 19.20
-        select level as pos from dual connect by level <= 20
-      ),
-      suitepath_part as (
-        select distinct substr(b.suitepath, 1, instr(b.suitepath || '.', '.', 1, g.pos) -1) as path, b.object_owner
-          from suitepaths b
-          join gen g
-            on g.pos <= regexp_count(b.suitepath, '\w+')
+      suite_parents(object_owner, path) as (
+        select distinct s.object_owner, substr(s.path, 1, instr(s.path, '.', -1) - 1)
+          from tagged_rows s
+         where s.self_type = 'UT_SUITE'
+           and instr(s.path, '.') > 0
+        union all
+        select p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from suite_parents p
+         where instr(p.path, '.') > 0
       ),
       logical_suites as (
-        select p.path, p.object_owner, upper( substr(p.path, instr( p.path, '.', -1 ) + 1 ) ) as object_name
-          from suitepath_part p
-         where p.path not in (select s.path from suitepaths s)
+        select distinct p.path, p.object_owner, upper( substr(p.path, instr( p.path, '.', -1 ) + 1 ) ) as object_name
+          from suite_parents p
+         where not exists (
+                 select 1
+                   from tagged_rows s
+                  where s.self_type = 'UT_SUITE'
+                    and s.object_owner = p.object_owner
+                    and s.path = p.path
+               )
       ),
       all_items as (
         select t.id, t.path, t.object_owner, t.object_name, t.line_no
