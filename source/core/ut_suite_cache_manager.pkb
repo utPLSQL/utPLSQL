@@ -51,13 +51,15 @@ create or replace noneditionable package body ut_suite_cache_manager is
     The path of a parent is the path of the row without its last element, so the paths of all parents
     are generated from the paths of the selected rows and joined with the cache by equality.
     Two statements, as a SQL macro cannot be used inside a WITH clause (ORA-64630) and generating the paths needs one.
+    The second statement adds the selected rows to their parents with a SQL union:
+    "multiset union distinct" of two collections takes time growing with the square of their size.
   */
   function get_matched_ids(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
   ) return ut_integer_list is
     l_matched_ids        ut_integer_list;
-    l_parent_ids         ut_integer_list;
+    l_results            ut_integer_list;
     l_skip_access_check  varchar2(1) := case when a_skip_access_check then 'Y' else 'N' end;
   begin
     --all_objects is used only in the main query: in a WITH clause of a statement with a SQL macro it raises ORA-00942
@@ -89,15 +91,88 @@ create or replace noneditionable package body ut_suite_cache_manager is
           from parent_paths p
          where instr(p.path, '.') > 0
       )
-    select /*+ no_parallel */ r.id
-      bulk collect into l_parent_ids
+    select /*+ no_parallel */ m.column_value
+      bulk collect into l_results
+      from table(l_matched_ids) m
+    union
+    select r.id
       from &&ut3_owner..ut_suite_cache r
      where (r.object_owner, r.path) in (select p.object_owner, p.path from parent_paths p)
        and ( l_skip_access_check = 'Y'
              or exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
            );
 
-    return l_matched_ids multiset union distinct l_parent_ids;
+    return l_results;
+  end;
+
+  /*
+    Adds the collections (nested tables) of the cache rows to the rows from select_suite_rows:
+    the tags, and with a_with_executables also the warnings, before/after lists and expected error codes.
+    The collections are fetched into collection variables and assigned in PL/SQL.
+    Fetching objects with collection attributes built in SQL (value(c) or a constructor) is several times slower,
+    and slows down further after the first such fetch in a session.
+    The tags are fetched as a value (cast/multiset), keeping null tags null: the tags column is returned as a locator, which is slow to fetch in the same way.
+  */
+  procedure add_collections(
+    a_rows               in out nocopy ut_suite_cache_rows,
+    a_with_executables   boolean
+  ) is
+    type t_positions is table of pls_integer index by varchar2(40);
+    type t_varchar2_rows is table of ut_varchar2_rows;
+    type t_executables   is table of ut_executables;
+    l_positions          t_positions;
+    l_ids                ut_integer_list := ut_integer_list();
+    l_fetched_ids        ut_integer_list;
+    l_tags               t_varchar2_rows;
+    l_warnings           t_varchar2_rows;
+    l_error_codes        t_varchar2_rows;
+    l_before_all         t_executables;
+    l_after_all          t_executables;
+    l_before_each        t_executables;
+    l_before_test        t_executables;
+    l_after_each         t_executables;
+    l_after_test         t_executables;
+    l_position           pls_integer;
+  begin
+    for i in 1 .. a_rows.count loop
+      if a_rows(i).id is not null then
+        l_ids.extend;
+        l_ids(l_ids.last) := a_rows(i).id;
+        l_positions(to_char(a_rows(i).id)) := i;
+      end if;
+    end loop;
+
+    if a_with_executables then
+      select /*+ no_parallel */ c.id,
+             case when c.tags is not null then cast(multiset(select t.column_value from table(c.tags) t) as &&ut3_owner..ut_varchar2_rows) end,
+             c.warnings, c.expected_error_codes,
+             c.before_all_list, c.after_all_list, c.before_each_list, c.before_test_list, c.after_each_list, c.after_test_list
+        bulk collect into l_fetched_ids, l_tags, l_warnings, l_error_codes,
+             l_before_all, l_after_all, l_before_each, l_before_test, l_after_each, l_after_test
+        from &&ut3_owner..ut_suite_cache c
+       where c.id in (select i.column_value from table(l_ids) i);
+    else
+      select /*+ no_parallel */ c.id,
+             case when c.tags is not null then cast(multiset(select t.column_value from table(c.tags) t) as &&ut3_owner..ut_varchar2_rows) end
+        bulk collect into l_fetched_ids, l_tags
+        from &&ut3_owner..ut_suite_cache c
+       where c.id in (select i.column_value from table(l_ids) i);
+    end if;
+
+    for i in 1 .. l_fetched_ids.count loop
+      l_position := l_positions(to_char(l_fetched_ids(i)));
+      a_rows(l_position).tags := l_tags(i);
+      if a_with_executables then
+        a_rows(l_position).warnings             := l_warnings(i);
+        a_rows(l_position).expected_error_codes := l_error_codes(i);
+        a_rows(l_position).before_all_list      := l_before_all(i);
+        a_rows(l_position).after_all_list       := l_after_all(i);
+        a_rows(l_position).before_each_list     := l_before_each(i);
+        a_rows(l_position).before_test_list     := l_before_test(i);
+        a_rows(l_position).after_each_list      := l_after_each(i);
+        a_rows(l_position).after_test_list      := l_after_test(i);
+      end if;
+    end loop;
   end;
 
   /*
@@ -222,15 +297,14 @@ create or replace noneditionable package body ut_suite_cache_manager is
       search depth first by object_owner, line_no desc, random_seed desc nulls last, path set order1
     select /*+ no_parallel */
            case
-             when o.id is not null and l_with_executables = 'Y' then value(c)
              when o.id is not null then
-               --without the executables, which only a run needs
+               --the collections are added by add_collections
                &&ut3_owner..ut_suite_cache_row(
                  c.id, c.self_type, c.path, c.object_owner, c.object_name, c.name,
                  c.line_no, c.parse_time, c.description, c.rollback_type, c.disabled_flag, c.disabled_reason,
                  null,
                  null, null, null, null, null, null,
-                 null, c.tags, null
+                 null, null, case when l_with_executables = 'Y' then c.item end
                )
              else &&ut3_owner..ut_suite_cache_row(
                     null, 'UT_LOGICAL_SUITE', o.path, o.object_owner, o.object_name, o.object_name,
@@ -259,6 +333,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
        and h.self_type = 'UT_SUITE'
      order by o.order1 desc;
 
+    add_collections(l_results, a_with_executables);
     return l_results;
   end;
 

@@ -1,8 +1,8 @@
 /*
   Run as SYS (as sysdba), right after benchmark.sql, with the framework schema as the first parameter.
   Lists the statements of that schema that read the suite cache, slowest first, with their average time per execution.
-  The averages include all executions since the statements were last parsed, so recompile the framework
-  packages (or flush the shared pool) before the benchmark to see one version only.
+  The averages include all executions since the statements were last parsed. Recompiling a package does not reset
+  the cursors of its unchanged statements, so flush the shared pool before the benchmark to see one version only.
 */
 set feedback off verify off lines 250 pages 100
 col sql_text for a90
