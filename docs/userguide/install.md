@@ -165,8 +165,8 @@ If the installing user and utPLSQL owner is one and the same, the user must have
   - CREATE SYNONYM
   - ALTER SESSION
   - CREATE TRIGGER
-  - CREATE ROLE
-  - CREATE ANY CONTEXT (needed only for the installation, see [Installing utPLSQL](#installing-utplsql))
+  - CREATE ROLE (not needed when a DBA creates the role, see [Installing without CREATE ROLE and CREATE ANY CONTEXT](#installing-without-create-role-and-create-any-context))
+  - CREATE ANY CONTEXT (needed only for the installation and not needed when a DBA creates the context, see [Installing utPLSQL](#installing-utplsql))
   
 In addition, the user must be granted the execute privilege on `DBMS_LOCK` and `DBMS_CRYPTO` packages.
     
@@ -200,15 +200,42 @@ The installing user therefore needs the `CREATE ROLE` privilege. Each utPLSQL sc
 
 The installation also creates the application context `<utPLSQL schema>_info` (for example `ut3_info`), which makes information about the running test available through [`sys_context`](annotations.md#sys_context).
 The installing user therefore needs the `CREATE ANY CONTEXT` privilege.
+Oracle has no `CREATE CONTEXT` privilege, so `CREATE ANY CONTEXT` is needed even when installing into your own schema.
 This privilege is needed only while installing, not when running tests.
 Because it is a powerful `ANY` privilege, `create_utplsql_owner.sql` deliberately does not grant it to the utPLSQL schema.
-If you install utPLSQL as the utPLSQL schema owner, grant `CREATE ANY CONTEXT` to that user before the installation and revoke it afterwards.
+If you install utPLSQL as the utPLSQL schema owner, grant `CREATE ANY CONTEXT` to that user before the installation and revoke it afterwards, or let a DBA create the context as described below.
 The headless installation runs as `SYSDBA` and needs no additional grant.
 
 Example invocation:
 ```bash
 cd source
 sqlplus admin/admins_password@database @install.sql ut3  
+```
+
+### Installing without CREATE ROLE and CREATE ANY CONTEXT
+If the utPLSQL schema owner installs utPLSQL and cannot be granted `CREATE ROLE` or `CREATE ANY CONTEXT`, a DBA can create the role and the application context before the installation.
+Replace `ut3` with the name of the utPLSQL schema.
+
+```sql
+create role ut3_cbac_modify_objects_role;
+grant ut3_cbac_modify_objects_role to ut3 with delegate option;
+create or replace context ut3_info using ut3.ut_session_context;
+```
+
+The context can be created before the package `ut_session_context` exists.
+The `DELEGATE OPTION` lets the utPLSQL schema owner grant the role to utPLSQL packages, but not to other users.
+
+The installation uses an existing role when the role is already granted to the installing utPLSQL schema owner.
+When the installing user has no `CREATE ANY CONTEXT` privilege, the installation uses the existing context and checks it after installing the package `ut_session_context`.
+The installation stops with an error if the context does not exist or uses a different package.
+
+Uninstalling utPLSQL keeps the context.
+The role is kept as well when the utPLSQL schema owner has no privilege to drop it.
+A DBA can drop both after uninstalling:
+
+```sql
+drop role ut3_cbac_modify_objects_role;
+drop context ut3_info;
 ```
 
 ### Installing DDL trigger
