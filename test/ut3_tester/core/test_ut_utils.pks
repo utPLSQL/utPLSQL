@@ -124,6 +124,28 @@ create or replace package test_ut_utils is
 
   --%endcontext
 
+  --%context(get_test_case_description)
+
+  --%test(Appends the arguments when the description has no placeholders)
+  procedure test_case_descr_appends;
+
+  --%test(Replaces placeholders by position and by name, not case-sensitive)
+  procedure test_case_descr_placeholders;
+
+  --%test(Appends the values when a placeholder refers to no value)
+  procedure test_case_descr_unresolved;
+
+  --%test(Doesn't replace placeholders in values)
+  procedure test_case_descr_value_braces;
+
+  --%test(Shortens values longer than 100 characters)
+  procedure test_case_descr_shortens;
+
+  --%test(Keeps a null description null)
+  procedure test_case_descr_null;
+
+  --%endcontext
+
   --%test(replace_multiline_comments - replaces multi-line comments with empty lines)
   procedure replace_multiline_comments;
 

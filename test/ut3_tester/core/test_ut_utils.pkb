@@ -372,6 +372,77 @@ end;';
     ut.expect(anydata.convertcollection(l_list_to_be_empty)).to_be_empty;
   end;
 
+  procedure test_case_descr_appends is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'A test', ut3_develop.ut_varchar2_list(null, null), ut3_develop.ut_varchar2_list('1', '2')
+      )
+    ).to_equal('A test (1, 2)');
+  end;
+
+  procedure test_case_descr_placeholders is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        '{1}: amount {1}, kind {a_kind}, also {A_Kind}',
+        ut3_develop.ut_varchar2_list(null, 'A_KIND'), ut3_develop.ut_varchar2_list('100', q'['VIP']')
+      )
+    ).to_equal(q'[100: amount 100, kind 'VIP', also 'VIP']');
+  end;
+
+  procedure test_case_descr_unresolved is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'Not existing {reference}', ut3_develop.ut_varchar2_list('a', 'b'), ut3_develop.ut_varchar2_list('4', '2')
+      )
+    ).to_equal('Not existing {reference} (4, 2)');
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'Amount {1}, unknown {3}, none {0}', ut3_develop.ut_varchar2_list(null, null), ut3_develop.ut_varchar2_list('100', 'x')
+      )
+    ).to_equal('Amount 100, unknown {3}, none {0} (100, x)');
+    -- {} and { 1 } are no placeholders
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'Set {} and { 1 }', ut3_develop.ut_varchar2_list(null), ut3_develop.ut_varchar2_list('7')
+      )
+    ).to_equal('Set {} and { 1 } (7)');
+  end;
+
+  procedure test_case_descr_value_braces is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        '{1} and {2}', ut3_develop.ut_varchar2_list(null, null), ut3_develop.ut_varchar2_list('{2}', 'b')
+      )
+    ).to_equal('{2} and b');
+  end;
+
+  procedure test_case_descr_shortens is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'Long {1}', ut3_develop.ut_varchar2_list(null), ut3_develop.ut_varchar2_list(rpad('x', 101, 'x'))
+      )
+    ).to_equal('Long ' || rpad('x', 100, 'x') || '...');
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        'Long', ut3_develop.ut_varchar2_list(null, null), ut3_develop.ut_varchar2_list(rpad('x', 100, 'x'), 'y')
+      )
+    ).to_equal('Long (' || rpad('x', 100, 'x') || ', y)');
+  end;
+
+  procedure test_case_descr_null is
+  begin
+    ut.expect(
+      ut3_develop.ut_utils.get_test_case_description(
+        null, ut3_develop.ut_varchar2_list(null), ut3_develop.ut_varchar2_list('1')
+      )
+    ).to_be_null();
+  end;
+
   procedure replace_multiline_comments
   is
     l_source   clob;

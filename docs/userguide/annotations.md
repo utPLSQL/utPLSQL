@@ -127,6 +127,8 @@ end;
 | `--%suitepath( <path> )`                                   | Package           | Similar to java package. The annotation allows logical grouping of suites into hierarchies.                                                                                                                                                                                                                                  |
 | `--%displayname( <description> )`                          | Package/procedure | Human-readable and meaningful description of a context/suite/test. Overrides the `<description>` provided with `suite`/`test`/`context` annotation. This annotation is redundant and might be removed in future releases.                                                                                                    |
 | `--%test( <description> )`                                 | Procedure         | Denotes that the annotated procedure is a unit test procedure.  Optional test description can be provided (see `displayname`).                                                                                                                                                                                               |
+| `--%testcase( <JSON array or object> )`                    | Procedure         | Runs the annotated `%test` procedure once per `%testcase` annotation, passing the JSON values to the procedure. See [Testcase](#testcase).                                                                                                                                                                                  |
+| `--%testcasesource( <function> )`                          | Procedure         | Runs the annotated `%test` procedure once per test case returned by the function as JSON array. See [Testcasesource](#testcasesource).                                                                                                                                                                                     |
 | `--%throws( <exception>[,...] )`                           | Procedure         | Denotes that the annotated test procedure must throw one of the exceptions provided. Supported forms of exceptions are: numeric literals, numeric constant names, exception constant names, predefined Oracle exception names.                                                                                               |
 | `--%beforeall`                                             | Procedure         | Denotes that the annotated procedure should be executed once before all elements of the suite.                                                                                                                                                                                                                               |
 | `--%beforeall( [[<owner>.]<package>.]<procedure>[,...] )`  | Package           | Denotes that the mentioned procedure(s) should be executed once before all elements of the suite.                                                                                                                                                                                                                            |
@@ -337,6 +339,261 @@ Warnings:
 Finished in .008815 seconds
 1 tests, 0 failed, 0 errored, 0 disabled, 1 warning(s)
 ```
+
+### Testcase
+
+The `--%testcase` annotation runs a `--%test` procedure once for each set of arguments, given as JSON.
+Use it when the same check needs to be done for several inputs, for example boundary values.
+
+- Each `--%testcase` annotation becomes a separate test. It is reported, counted and run on its own, with its own `--%beforeeach`/`--%beforetest`/`--%aftertest`/`--%aftereach` calls and its own rollback.
+- The arguments are a JSON array or a JSON object: an array passes its values by position, an object passes its values to the parameters named like its keys (not case-sensitive).
+  Parameters with default values can be omitted from an object, and at the end of an array.
+  Values beyond the parameters of an array and keys that are no parameter are not passed, but can be used in the description.
+- The values are converted to the data types of the parameters when the test case runs, see [JSON values](#json-values).
+  Dates and times are strings in ISO 8601 format, independent of the NLS settings of the session, see [Dates and times](#dates-and-times).
+- JSON values are literals: they can't use `sysdate`, constants, function calls or object constructors.
+  For such values, use [`--%testcasesource`](#testcasesource) with a function that builds the JSON.
+- The test cases of a procedure are named `<procedure>[1]`, `<procedure>[2]`, ... in the order of the annotations. Running the procedure by path, for example `ut.run('test_get_discount.discount_by_customer_type')`, runs all of its test cases; `ut.run('test_get_discount.discount_by_customer_type[2]')` runs only the second one.
+- `--%tags`, `--%throws`, `--%rollback`, `--%disabled` and `--%beforetest`/`--%aftertest` of the test procedure apply to every test case.
+
+The description of the `--%test` annotation can refer to the arguments of a test case:
+
+- `{1}`, `{2}`, ... is replaced with the first, second, ... value
+- `{<parameter name>}` is replaced with the value passed to that parameter, by key or by position
+- `{<key>}` of a JSON object is replaced with its value, also for a key that is no parameter
+- without any placeholder, or with a placeholder that refers to no value, the values are appended to the description in brackets,
+  e.g. `Not existing {reference} (4, 2)`
+
+Strings are shown without quotes, `null` as `null`. Values longer than 100 characters are shortened.
+
+```sql linenums="1"
+create or replace function get_discount(
+  a_order_total   number,
+  a_customer_type varchar2,
+  a_order_date    date,
+  a_promo_start   timestamp,
+  a_promo_end     timestamp with time zone
+) return number is
+  l_discount number;
+begin
+  if a_customer_type = 'VIP' then
+    l_discount := 0.2;
+  elsif a_customer_type = 'REGULAR' then
+    l_discount := case when a_order_total >= 1000 then 0.1 else 0 end;
+  else
+    raise_application_error(-20001, 'Unknown customer type: ' || a_customer_type);
+  end if;
+  if a_order_date >= a_promo_start and a_order_date < a_promo_end then
+    l_discount := l_discount + 0.05;
+  end if;
+  return l_discount;
+end;
+/
+create or replace package test_get_discount as
+
+  --%suite(Discount calculation)
+
+  --%test(Discount for {a_customer_type} customer with order total {a_order_total} on {a_order_date} is {a_expected})
+  --%testcase([500, "REGULAR", "2026-03-15T14:30:00", "2026-03-01T00:00:00.000000", "2026-03-31T23:59:59.999999+02:00", 0.05])
+  --%testcase([1000, "REGULAR", "2026-04-01T09:00:00", "2026-03-01T00:00:00.000000", "2026-03-31T23:59:59.999999+02:00", 0.1])
+  --%testcase({"a_order_total": 50, "a_customer_type": "VIP", "a_order_date": "2026-03-20T10:00:00", "a_promo_start": "2026-03-01T00:00:00.000000", "a_promo_end": "2026-03-31T23:59:59.999999-05:00", "a_expected": 0.25})
+  --%testcase({"a_order_total": null, "a_customer_type": "REGULAR", "a_order_date": "2026-02-28T23:59:59", "a_promo_start": "2026-03-01T00:00:00.000000", "a_promo_end": "2026-03-31T23:59:59.999999+02:00", "a_expected": 0})
+  procedure discount_by_customer_type(
+    a_order_total   number,
+    a_customer_type varchar2,
+    a_order_date    date,
+    a_promo_start   timestamp,
+    a_promo_end     timestamp with time zone,
+    a_expected      number
+  );
+
+end;
+/
+create or replace package body test_get_discount as
+
+  procedure discount_by_customer_type(
+    a_order_total   number,
+    a_customer_type varchar2,
+    a_order_date    date,
+    a_promo_start   timestamp,
+    a_promo_end     timestamp with time zone,
+    a_expected      number
+  ) is
+  begin
+    ut.expect(
+      get_discount(a_order_total, a_customer_type, a_order_date, a_promo_start, a_promo_end)
+    ).to_equal( a_expected );
+  end;
+
+end;
+/
+```
+```sql linenums="1"
+exec ut.run('test_get_discount');
+```
+```
+Discount calculation
+  Discount for REGULAR customer with order total 500 on 2026-03-15T14:30:00 is 0.05 [.011 sec]
+  Discount for REGULAR customer with order total 1000 on 2026-04-01T09:00:00 is 0.1 [.004 sec]
+  Discount for VIP customer with order total 50 on 2026-03-20T10:00:00 is 0.25 [.004 sec]
+  Discount for REGULAR customer with order total null on 2026-02-28T23:59:59 is 0 [.003 sec]
+ 
+Finished in .041927 seconds
+4 tests, 0 failed, 0 errored, 0 disabled, 0 warning(s)
+```
+
+The whole annotation must fit in one line and end with the closing bracket; a comment after the annotation is not allowed.
+Using `--%testcase` on a procedure without `--%test`, or without arguments, gives a warning and the annotation is ignored.
+
+Every `--%testcase` annotation is a test, also one with invalid arguments: it is listed by `ut_runner.get_suites_info`, counted and run,
+and errors with `ORA-20220` and a message that names the problem, while the other test cases run. A test case errors when
+its arguments are no JSON array or object, a parameter without default value gets no value, a parameter is given twice
+(keys that differ only in case), a value can't be converted to its parameter type, or the procedure has no parameters.
+A misconfigured test case never stops the run of the suite.
+Identical test cases are allowed; each of them runs.
+
+### Testcasesource
+
+The `--%testcasesource` annotation runs a `--%test` procedure once for each test case returned by a function.
+It suits many test cases and test cases computed with `sysdate`, constants or data from tables.
+
+The function takes no arguments (or only arguments with default values) and returns a `json_array_t`:
+each element is a test case, given as a JSON array or JSON object like the JSON of `--%testcase`.
+As values and keys beyond the parameters are not passed, one function can provide the test cases of several tests.
+
+The function is given by name: `discount_cases` for a function in the test package, `<package>.<function>` or `<owner>.<package>.<function>` for a function elsewhere.
+
+```sql linenums="1"
+create or replace package test_get_discount as
+
+  --%suite(Discount calculation)
+
+  --%test(Discount for {a_customer_type} customer with order total {a_order_total} on {a_order_date} is {a_expected})
+  --%testcasesource(discount_cases)
+  procedure discount_by_customer_type(
+    a_order_total   number,
+    a_customer_type varchar2,
+    a_order_date    date,
+    a_promo_start   timestamp,
+    a_promo_end     timestamp with time zone,
+    a_expected      number
+  );
+
+  function discount_cases return json_array_t;
+
+end;
+/
+```
+
+The function (the procedure `discount_by_customer_type` is the same as above):
+
+```sql linenums="1"
+  function discount_cases return json_array_t is
+  begin
+    return json_array_t(q'[
+      [
+        [500, "REGULAR", "2026-03-15T14:30:00", "2026-03-01T00:00:00.000000", "2026-03-31T23:59:59.999999+02:00", 0.05],
+        [1000, "REGULAR", "2026-04-01T09:00:00", "2026-03-01T00:00:00.000000", "2026-03-31T23:59:59.999999+02:00", 0.1],
+        {
+          "a_order_total": 50,
+          "a_customer_type": "VIP",
+          "a_order_date": "2026-03-20T10:00:00",
+          "a_promo_start": "2026-03-01T00:00:00.000000",
+          "a_promo_end": "2026-03-31T23:59:59.999999-05:00",
+          "a_expected": 0.25
+        },
+        {
+          "a_order_total": null,
+          "a_customer_type": "REGULAR",
+          "a_order_date": "2026-02-28T23:59:59",
+          "a_promo_start": "2026-03-01T00:00:00.000000",
+          "a_promo_end": "2026-03-31T23:59:59.999999+02:00",
+          "a_expected": 0
+        }
+      ]
+    ]');
+  end;
+```
+
+It gives the same test cases and descriptions as the `--%testcase` example above.
+
+- The function is called once, before the run starts and before any `--%beforeall`, so all test cases are known before any test code runs,
+  and the number of test cases doesn't depend on the run. The data the function reads must exist before the run; data that `--%beforeall`,
+  `--%beforeeach` or earlier test cases create or change doesn't affect the test cases.
+- `ut_runner.get_suites_info` and reporters that list all tests before the run, such as `ut_realtime_reporter`, list each test case,
+  as for `--%testcase`. `ut_runner.get_suites_info` calls the function for that.
+- A JSON array can be written as a literal, or built with SQL (`json_array`, `json_object`, `json_arrayagg`) or the PL/SQL JSON API (`json_array_t`, `json_object_t`),
+  which can use `sysdate`, constants and data from tables. `json_arrayagg` returns `null` when there are no rows, and `json_array_t` can't parse `null`,
+  so wrap it with `nvl`: `return json_array_t(nvl(l_json, '[]'));`. A function that returns `null` has no test cases.
+- Each test case becomes a separate test, named `<procedure>[1]`, `<procedure>[2]`, ... in the order the function returns them. Each test case is rolled back as usual.
+- The description can refer to the values of a test case like the description of `--%testcase`: `{1}`, `{2}`, ... (position) and `{<name>}`
+  (JSON key, or for the values of a JSON array the name of the parameter they are passed to).
+- If the function fails, doesn't exist or returns another type than `json_array_t`, the test is reported as errored.
+  If it returns no test cases (an empty array or `null`), the suite gets a warning.
+- Each element is a test case, also an invalid one: an element that is no JSON array or object, or whose values don't fit the parameters,
+  makes only that test case error, as described for `--%testcase`.
+- A disabled test doesn't call its function.
+- `--%testcasesource` can't be combined with `--%testcase` on the same procedure.
+- A single test case can be run by path, for example `ut.run('test_get_discount.discount_by_customer_type[2]')`:
+  the function is called, and only its second test case runs. The number refers to the order in which the function returns
+  the test cases, so it selects the same test case only as long as the function returns the same test cases in the same order.
+  A number beyond the test cases the function returns raises an error, like a test that doesn't exist. When the test is also selected as a whole
+  (e.g. by its package), all its test cases run.
+
+!!! note "Deterministic test cases"
+    A function that uses `sysdate`, `systimestamp`, sequences or data from tables isn't deterministic: it can return other test cases in each run.
+    Such tests aren't repeatable: a test can fail in one run and pass in the next, and the same number (e.g. `[2]`) can select another test case.
+    Make such tests pass in every run: derive the expected values from the same inputs (e.g. both from `sysdate`),
+    and read test data that doesn't change between runs.
+    The function should also have no side effects, as it is called in each run and by `ut_runner.get_suites_info`:
+    don't change data in it, use `--%beforeall` for that.
+
+#### JSON values
+
+JSON values of `--%testcase` and `--%testcasesource` are converted to the data type of the parameter they are passed to:
+
+| Parameter type | JSON value |
+|---|---|
+| `NUMBER`, `BINARY_FLOAT`, `BINARY_DOUBLE`, `PLS_INTEGER` | number, e.g. `0.05`, or a string with a number, e.g. `"0.05"` |
+| `VARCHAR2`, `CHAR`, `NVARCHAR2`, `NCHAR`, `CLOB`, `NCLOB` | string, e.g. `"VIP"`; a number is converted to a string |
+| `BOOLEAN` | `true` or `false` |
+| `DATE`, `TIMESTAMP`, `TIMESTAMP WITH (LOCAL) TIME ZONE` | string in ISO 8601 format, see [Dates and times](#dates-and-times) |
+| `INTERVAL DAY TO SECOND`, `INTERVAL YEAR TO MONTH` | ISO 8601 duration or Oracle interval string, e.g. `"P1DT2H"` or `"1 02:00:00"` |
+| `RAW` | hexadecimal string, e.g. `"0AFF"` |
+| object type | JSON object with all attributes as keys, e.g. `{"sku": "A", "qty": 1, "unit_price": 100}` |
+| collection (nested table, varray) | JSON array, e.g. `[1, 2, 3]` |
+
+- `null` passes `NULL` for every type.
+- A value that can't be converted, for example `"abc"` for a `NUMBER`, a value that is no JSON object for an object type or no JSON array for a collection,
+  or a JSON object for an object type with a missing or unknown attribute, makes that test case error; the other test cases run.
+  So does a test case without value for a parameter that has no default value.
+- Other parameter types, such as `BLOB`, `XMLTYPE`, records and PL/SQL collections, can't be passed from JSON; such test cases error with `ORA-20220`.
+- JSON test cases can't be used with overloaded test procedures.
+- Keys and values are passed as data: they never become part of the code that calls the test procedure,
+  so quotes or SQL in a key or value can't change that code.
+
+The following was decided on purpose (see [discussion #1326](https://github.com/utPLSQL/utPLSQL/discussions/1326)):
+
+- **Values and keys beyond the parameters of the test procedure are ignored**, so that one `--%testcasesource` function can serve
+  several tests, and values that are only shown in the description can be part of a test case.
+  As a consequence, a misspelled key is not passed: its parameter gets its default value or, without default, the test case errors.
+- **A `--%testcasesource` function returns `json_array_t`**, not JSON text (`clob`, `varchar2`) or a cursor. The type ensures that the function returns a JSON array:
+  invalid JSON or a JSON object raise an error in the function itself, where it is easy to find. JSON also passes values
+  by name or by position in a single, explicit way, and SQL can still build the JSON (`json_arrayagg`, `json_object`).
+- **A misconfigured test case is an errored test**, not a warning: every `--%testcase` annotation and every element returned by
+  a `--%testcasesource` function counts as a test.
+
+#### Dates and times
+
+Date and time strings in the JSON of `--%testcase` and of a `--%testcasesource` function
+are read in ISO 8601 format: `yyyy-mm-dd`, optionally followed by `Thh24:mi:ss`, fractional seconds after a `.` and a time zone such as `+02:00`, ` -05:00` or `Z`.
+The NLS settings of the session don't matter. The values are then assigned to the parameter like in PL/SQL:
+
+- For `DATE` and `TIMESTAMP` parameters, a time zone in the string is dropped; the date and time are passed as written.
+- For `TIMESTAMP WITH TIME ZONE` parameters, a string without time zone gets the time zone of the session.
+- For `TIMESTAMP WITH LOCAL TIME ZONE` parameters, the value is converted to the time zone of the session.
+
+`json_object` and `json_object_t.put` write `DATE` and `TIMESTAMP` values in this format, so JSON built with SQL or the PL/SQL JSON API converts back without loss.
 
 ### Disabled
 Marks annotated suite package or test procedure as disabled.
@@ -1078,6 +1335,7 @@ Tests for a package
 Finished in .015185 seconds
 2 tests, 0 failed, 0 errored, 0 disabled, 0 warning(s)
 ```
+
 
 
 ### Aftertest
@@ -2149,7 +2407,7 @@ Following attributes are populated:
  | CONTEXT_PATH            | suite context | the suitepath for the currently executed test suite context                                                                                         |  
  | CONTEXT_START_TIME      | suite context | the execution start timestamp for the currently executed test suite context                                                                         |  
 | TEST_DESCRIPTION        | test*         | the description of test for which the current executable is being invoked                                                                           |
-| TEST_NAME               | test*         | the name of test for which the current executable is being invoked                                                                                  |
+| TEST_NAME               | test*         | the name of test for which the current executable is being invoked; for a test case it ends with the case number, e.g. `owner.package.test[2]`        |
 | TEST_START_TIME         | test*         | the execution start timestamp of test that is currently being executed (the time when first `beforeeach`/`beforetest` was called for that test)     |
 
 !!! note "Scopes"
