@@ -184,7 +184,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
           from table(a_schema_paths) sp
       ),
       schema_items as (
-        select /*+ no_parallel */ c.object_owner, c.object_name, c.name, c.path,
+        select /*+ no_parallel */ c.id, c.object_owner, c.object_name, c.name, c.path,
                case when c.item.call_source is not null then 'Y' end as has_test_case_source
           from &&ut3_owner..ut_suite_cache c
          where c.object_owner in (select upper(p.schema_name) from path_items p)
