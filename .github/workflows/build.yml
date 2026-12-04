@@ -230,9 +230,43 @@ jobs:
             -Dsonar.plsql.jdbc.url=${{ format( 'jdbc:oracle:thin:@//localhost:1521/{0}', env.ORACLE_SID ) }}
             -Dsonar.plsql.jdbc.driver.path=${{ format( '{0}/ojdbc8.jar', env.OJDBC_HOME ) }}
 
+  test-install:
+    name: Test installation methods on 23-free DB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CONNECTION_STR: 127.0.0.1:1521/FREEPDB1
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: oracle
+        volumes:
+          - ${{github.workspace}}:/utPLSQL
+        ports:
+          - 1521:1521
+        options: >-
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --name oracle
+          --health-cmd healthcheck.sh
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: c-py/action-dotenv-to-setenv@v5
+        with:
+          env-file: .github/variables/.env
+
+      - name: Update privileges on sources
+        run: chmod -R go+w ./source
+
+      - name: Install, verify and drop utPLSQL with each documented installation method
+        run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle .github/scripts/test_install_strategies.sh
+
   publish:
     name: Deploy documentation
-    needs: [ build ]
+    needs: [ build, test-install ]
     concurrency: publish
     runs-on: ubuntu-latest
     timeout-minutes: 30

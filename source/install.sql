@@ -31,10 +31,10 @@ prompt &&line_separator
 alter session set current_schema = &&ut3_owner;
 
 @@check_object_grants.sql
-@@check_sys_grants.sql "'CREATE TYPE','CREATE VIEW','CREATE SYNONYM','CREATE SEQUENCE','CREATE PROCEDURE','CREATE TABLE', 'CREATE CONTEXT'"
+@@check_sys_grants.sql "'CREATE TYPE','CREATE VIEW','CREATE SYNONYM','CREATE SEQUENCE','CREATE PROCEDURE','CREATE TABLE'"
 --set define off
 
-create or replace context &&ut3_owner._info using &&ut3_owner..ut_session_context;
+@@create_session_context.sql
 
 @@create_cbac_role.sql
 
@@ -115,6 +115,7 @@ create or replace context &&ut3_owner._info using &&ut3_owner..ut_session_contex
 -- body
 @@install_component.sql  'core/session_context/ut_session_context.pkb'
 @@install_component.sql  'core/session_context/ut_session_info.tpb'
+@@check_session_context.sql
 
 --output buffer
 -- tables

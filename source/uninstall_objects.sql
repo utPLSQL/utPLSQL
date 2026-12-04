@@ -446,11 +446,18 @@ end;
 declare
   e_role_not_exists exception;
   pragma exception_init(e_role_not_exists, -1919);
+  e_insufficient_privileges exception;
+  pragma exception_init(e_insufficient_privileges, -1031);
 begin
   execute immediate 'drop role &&ut3_owner._cbac_modify_objects_role';
   dbms_output.put_line('Role ' || upper('&&ut3_owner._cbac_modify_objects_role') || ' dropped');
 exception
   when e_role_not_exists then
     dbms_output.put_line('Role ' || upper('&&ut3_owner._cbac_modify_objects_role') || ' does not exist');
+  when e_insufficient_privileges then
+    dbms_output.put_line(
+      'Role ' || upper('&&ut3_owner._cbac_modify_objects_role') || ' not dropped, user ' || user
+      || ' has no privilege to drop it. A DBA can drop it.'
+    );
 end;
 /
