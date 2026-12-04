@@ -210,7 +210,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
       test_paths(id, object_owner, path) as (
         select t.id, t.object_owner, t.path
           from matched_rows t
-         where t.self_type = 'UT_TEST'
+         where t.self_type = &&ut3_owner..ut_utils.gc_self_type_test
            and l_tags is not null
         union all
         select p.id, p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
@@ -246,7 +246,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
       suite_parents(object_owner, path) as (
         select distinct s.object_owner, substr(s.path, 1, instr(s.path, '.', -1) - 1)
           from tagged_rows s
-         where s.self_type = 'UT_SUITE'
+         where s.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
            and instr(s.path, '.') > 0
         union all
         select p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
@@ -259,7 +259,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
          where not exists (
                  select 1
                    from tagged_rows s
-                  where s.self_type = 'UT_SUITE'
+                  where s.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
                     and s.object_owner = p.object_owner
                     and s.path = p.path
                )
@@ -304,7 +304,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
                  null, null, case when l_with_executables = 'Y' then c.item end
                )
              else &&ut3_owner..ut_suite_cache_row(
-                    null, 'UT_LOGICAL_SUITE', o.path, o.object_owner, o.object_name, o.object_name,
+                    null, &&ut3_owner..ut_utils.gc_self_type_logical_suite, o.path, o.object_owner, o.object_name, o.object_name,
                     null, null, null, null, 0, null,
                     case
                       when h.id is null then &&ut3_owner..ut_varchar2_rows()
@@ -327,7 +327,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
         on o.id is null
        and h.object_owner = o.object_owner
        and h.path = o.path
-       and h.self_type = 'UT_SUITE'
+       and h.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
      order by o.order1 desc;
 
     add_collections(l_results, a_with_executables);
@@ -446,7 +446,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
           with suites as (
                select treat(value(x) as &&ut3_owner..ut_suite) i
                  from table(a_suite_items) x
-                where x.self_type in( 'UT_SUITE', 'UT_SUITE_CONTEXT' ) )
+                where x.self_type in ( &&ut3_owner..ut_utils.gc_self_type_suite, &&ut3_owner..ut_utils.gc_self_type_suite_context ) )
           select /*+ no_parallel */ &&ut3_owner..ut_suite_cache_seq.nextval, s.i.self_type as self_type, s.i.path as path,
                  upper(s.i.object_owner) as object_owner, upper(s.i.object_name) as object_name, upper(s.i.name) as name,
                  s.i.line_no as line_no, s.i.parse_time as parse_time, s.i.description as description,
@@ -472,7 +472,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
           with tests as (
                select treat(value(x) as &&ut3_owner..ut_test) t
                  from table ( a_suite_items ) x
-                where x.self_type in ( 'UT_TEST' ) )
+                where x.self_type = &&ut3_owner..ut_utils.gc_self_type_test )
         select /*+ no_parallel */ &&ut3_owner..ut_suite_cache_seq.nextval, s.t.self_type as self_type, s.t.path as path,
                upper(s.t.object_owner) as object_owner, upper(s.t.object_name) as object_name, upper(s.t.name) as name,
                s.t.line_no as line_no, s.t.parse_time as parse_time, s.t.description as description,
