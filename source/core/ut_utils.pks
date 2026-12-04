@@ -21,7 +21,7 @@ create or replace noneditionable package ut_utils authid definer is
    *
    */
 
-  gc_version                 constant varchar2(50) := 'v3.2.4.4683-develop';
+  gc_version                 constant varchar2(50) := 'v3.2.4.4686-develop';
 
   gc_support_url             constant varchar2(100) := 'https://utplsql.org/support';
   gc_support_text            constant varchar2(200) := 'Using utPLSQL at work? Get support and help keep it maintained';
