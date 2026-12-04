@@ -48,12 +48,17 @@ create or replace noneditionable package body ut_suite_cache_manager is
   /*
     Returns ids of the cache rows the paths select (wildcards included, see ut_suite_cache_macros.match_paths)
     and of their parents, only for packages the invoking user can access, unless a_skip_access_check is true.
-    A separate statement, as a SQL macro cannot be used inside a WITH clause (ORA-64630).
+    The path of a parent is the path of the row without its last element, so the paths of all parents
+    are generated from the paths of the selected rows and joined with the cache by equality.
+    Two statements, as a SQL macro cannot be used inside a WITH clause (ORA-64630) and generating the paths needs one.
+    The second statement adds the selected rows to their parents with a SQL union:
+    "multiset union distinct" of two collections takes time growing with the square of their size.
   */
   function get_matched_ids(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
   ) return ut_integer_list is
+    l_matched_ids        ut_integer_list;
     l_results            ut_integer_list;
     l_skip_access_check  varchar2(1) := case when a_skip_access_check then 'Y' else 'N' end;
   begin
@@ -69,31 +74,116 @@ create or replace noneditionable package body ut_suite_cache_manager is
           from &&ut3_owner..ut_suite_cache c
          where c.object_owner in (select upper(p.schema_name) from path_items p)
       )
-    select /*+ no_parallel */ distinct r.id
-      bulk collect into l_results
+    select /*+ no_parallel */ distinct m.id
+      bulk collect into l_matched_ids
       from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
-      join schema_items s
-        on s.object_owner = m.object_owner
-       and s.path = m.path
-      join schema_items r
-        on r.object_owner = s.object_owner
-       and ( r.path = s.path or substr(s.path, 1, length(r.path) + 1) = r.path || '.' /* the selected row or its parent */ )
      where l_skip_access_check = 'Y'
-        or ( exists ( select 1 from all_objects a where a.owner = s.object_owner and a.object_name = s.object_name and a.object_type = 'PACKAGE' )
-             and exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
+        or exists ( select 1 from all_objects a where a.owner = m.object_owner and a.object_name = m.object_name and a.object_type = 'PACKAGE' );
+
+    with
+      parent_paths(object_owner, path) as (
+        select /*+ no_parallel */ distinct c.object_owner, substr(c.path, 1, instr(c.path, '.', -1) - 1)
+          from &&ut3_owner..ut_suite_cache c
+         where c.id in (select m.column_value from table(l_matched_ids) m)
+           and instr(c.path, '.') > 0
+        union all
+        select p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from parent_paths p
+         where instr(p.path, '.') > 0
+      )
+    select /*+ no_parallel */ m.column_value
+      bulk collect into l_results
+      from table(l_matched_ids) m
+    union
+    select r.id
+      from &&ut3_owner..ut_suite_cache r
+     where (r.object_owner, r.path) in (select p.object_owner, p.path from parent_paths p)
+       and ( l_skip_access_check = 'Y'
+             or exists ( select 1 from all_objects a where a.owner = r.object_owner and a.object_name = r.object_name and a.object_type = 'PACKAGE' )
            );
+
     return l_results;
+  end;
+
+  /*
+    Adds the collections (nested tables) of the cache rows to the rows from select_suite_rows:
+    the tags, and with a_with_executables also the warnings, before/after lists and expected error codes.
+    The collections are fetched into collection variables and assigned in PL/SQL.
+    Fetching objects with collection attributes built in SQL (value(c) or a constructor) is several times slower,
+    and slows down further after the first such fetch in a session.
+  */
+  procedure add_collections(
+    a_rows               in out nocopy ut_suite_cache_rows,
+    a_with_executables   boolean
+  ) is
+    type t_positions is table of pls_integer index by varchar2(40);
+    type t_varchar2_rows is table of ut_varchar2_rows;
+    type t_executables   is table of ut_executables;
+    l_positions          t_positions;
+    l_ids                ut_integer_list := ut_integer_list();
+    l_fetched_ids        ut_integer_list;
+    l_tags               t_varchar2_rows;
+    l_warnings           t_varchar2_rows;
+    l_error_codes        t_varchar2_rows;
+    l_before_all         t_executables;
+    l_after_all          t_executables;
+    l_before_each        t_executables;
+    l_before_test        t_executables;
+    l_after_each         t_executables;
+    l_after_test         t_executables;
+    l_position           pls_integer;
+  begin
+    for i in 1 .. a_rows.count loop
+      if a_rows(i).id is not null then
+        l_ids.extend;
+        l_ids(l_ids.last) := a_rows(i).id;
+        l_positions(to_char(a_rows(i).id)) := i;
+      end if;
+    end loop;
+
+    if a_with_executables then
+      select /*+ no_parallel */ c.id, c.tags,
+             c.warnings, c.expected_error_codes,
+             c.before_all_list, c.after_all_list, c.before_each_list, c.before_test_list, c.after_each_list, c.after_test_list
+        bulk collect into l_fetched_ids, l_tags, l_warnings, l_error_codes,
+             l_before_all, l_after_all, l_before_each, l_before_test, l_after_each, l_after_test
+        from &&ut3_owner..ut_suite_cache c
+       where c.id in (select i.column_value from table(l_ids) i);
+    else
+      select /*+ no_parallel */ c.id, c.tags
+        bulk collect into l_fetched_ids, l_tags
+        from &&ut3_owner..ut_suite_cache c
+       where c.id in (select i.column_value from table(l_ids) i);
+    end if;
+
+    for i in 1 .. l_fetched_ids.count loop
+      l_position := l_positions(to_char(l_fetched_ids(i)));
+      a_rows(l_position).tags := l_tags(i);
+      if a_with_executables then
+        a_rows(l_position).warnings             := l_warnings(i);
+        a_rows(l_position).expected_error_codes := l_error_codes(i);
+        a_rows(l_position).before_all_list      := l_before_all(i);
+        a_rows(l_position).after_all_list       := l_after_all(i);
+        a_rows(l_position).before_each_list     := l_before_each(i);
+        a_rows(l_position).before_test_list     := l_before_test(i);
+        a_rows(l_position).after_each_list      := l_after_each(i);
+        a_rows(l_position).after_test_list      := l_after_test(i);
+      end if;
+    end loop;
   end;
 
   /*
     Returns suite items for the paths, sorted bottom up, so that reconstruct_from_cache in ut_suite_manager
     can build the suite hierarchy in a single pass. The statement:
     - matched_rows:   the rows from get_matched_ids
-    - tagged_rows:    when tags are given, the rows having a test matching the tag expression below them (or being one);
-                      a test inherits the tags of the suites and contexts above it
+    - test_paths:     when tags are given, the path of each test and the paths above it
+    - test_tags:      the tags of each test together with the tags of the suites and contexts above it
+    - tagged_rows:    without tags, all matched rows; with tags, the tests matching the tag expression and the rows above them
     - logical_suites: suites for the parts of the suitepaths that have no package behind them,
                       or whose package the user can't access (with a warning in that case)
     - ordered:        the hierarchy sorted depth first by schema, then by line number, or by a hash of the path when a_random_seed is given
+    The path of the item above a row is the path of the row without its last element, so the paths above a row are generated
+    by the recursive test_paths and suite_parents, and all joins on paths are equality joins.
     The tag expression is evaluated per test by ut_suite_tag_filter.is_matching, so the statement is static SQL.
     Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs.
   */
@@ -112,56 +202,67 @@ create or replace noneditionable package body ut_suite_cache_manager is
   begin
     with
       matched_rows as (
-        select /*+ no_parallel */ c.id, c.self_type, c.path, c.object_owner, c.object_name, c.line_no, c.tags
+        select /*+ no_parallel */ c.id, c.self_type, c.path, c.object_owner, c.object_name, c.line_no,
+               (select listagg(c_tags.column_value, ',') within group (order by c_tags.column_value) from table(c.tags) c_tags) as tags
           from &&ut3_owner..ut_suite_cache c
          where c.id in (select m.column_value from table(l_matched_ids) m)
       ),
-      propagate_tags_from_ancestors as (
-        select c.id, c.self_type, c.path, c.object_owner, listagg(distinct c_tags.tag, ',') within group (order by c_tags.tag) as tags
-          from matched_rows c
-          left join matched_rows t
-            on t.self_type in ('UT_SUITE','UT_SUITE_CONTEXT')
-           and c.path like t.path||'.%' /* all descendants */
-           and c.object_owner = t.object_owner
-         outer apply (select column_value tag from table(c.tags) union select column_value tag from table(t.tags) ) c_tags
-         where c.self_type = 'UT_TEST'
-         group by c.id, c.self_type, c.path, c.object_owner
+      test_paths(id, object_owner, path) as (
+        select t.id, t.object_owner, t.path
+          from matched_rows t
+         where t.self_type = &&ut3_owner..ut_utils.gc_self_type_test
+           and l_tags is not null
+        union all
+        select p.id, p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from test_paths p
+         where instr(p.path, '.') > 0
       ),
-      filter_by_tags as (
-        select x.path, x.object_owner
-          from propagate_tags_from_ancestors x
-         where &&ut3_owner..ut_suite_tag_filter.is_matching(x.tags, l_tags) = 1
+      test_tags as (
+        --the path of a test is one of its test_paths, so its own tags are included
+        select p.id, listagg(distinct r.tags, ',') within group (order by r.tags) as tags
+          from test_paths p
+          join matched_rows r
+            on r.object_owner = p.object_owner
+           and r.path = p.path
+         group by p.id
       ),
       tagged_rows as (
-        select /*+ no_expand */ item.*
-          from matched_rows item
+        select r.*
+          from matched_rows r
          where l_tags is null
-            or exists (
-                 select 1
-                   from filter_by_tags tst
-                  where tst.path||'.' like item.path || '.%' /* all descendants and self */
-                    and tst.object_owner = item.object_owner
+        union all
+        select r.*
+          from matched_rows r
+         where (r.object_owner, r.path) in (
+                 select p.object_owner, p.path
+                   from test_paths p
+                  where p.id in (
+                          select t.id
+                            from test_tags t
+                           where &&ut3_owner..ut_suite_tag_filter.is_matching(t.tags, l_tags) = 1
+                        )
                )
       ),
-      suitepaths as (
-        select distinct substr(c.path,1,instr(c.path,'.',-1)-1) as suitepath, c.path, c.object_owner
-          from tagged_rows c
-         where c.self_type = 'UT_SUITE'
-      ),
-      gen as (
-        --not xmltable('1 to 20'): together with the recursive "ordered" below it makes the parse hang or fail with ORA-07445 [qmxtrProcCorrOpn] on 19.20
-        select level as pos from dual connect by level <= 20
-      ),
-      suitepath_part as (
-        select distinct substr(b.suitepath, 1, instr(b.suitepath || '.', '.', 1, g.pos) -1) as path, b.object_owner
-          from suitepaths b
-          join gen g
-            on g.pos <= regexp_count(b.suitepath, '\w+')
+      suite_parents(object_owner, path) as (
+        select distinct s.object_owner, substr(s.path, 1, instr(s.path, '.', -1) - 1)
+          from tagged_rows s
+         where s.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
+           and instr(s.path, '.') > 0
+        union all
+        select p.object_owner, substr(p.path, 1, instr(p.path, '.', -1) - 1)
+          from suite_parents p
+         where instr(p.path, '.') > 0
       ),
       logical_suites as (
-        select p.path, p.object_owner, upper( substr(p.path, instr( p.path, '.', -1 ) + 1 ) ) as object_name
-          from suitepath_part p
-         where p.path not in (select s.path from suitepaths s)
+        select distinct p.path, p.object_owner, upper( substr(p.path, instr( p.path, '.', -1 ) + 1 ) ) as object_name
+          from suite_parents p
+         where not exists (
+                 select 1
+                   from tagged_rows s
+                  where s.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
+                    and s.object_owner = p.object_owner
+                    and s.path = p.path
+               )
       ),
       all_items as (
         select t.id, t.path, t.object_owner, t.object_name, t.line_no
@@ -193,18 +294,17 @@ create or replace noneditionable package body ut_suite_cache_manager is
       search depth first by object_owner, line_no desc, random_seed desc nulls last, path set order1
     select /*+ no_parallel */
            case
-             when o.id is not null and l_with_executables = 'Y' then value(c)
              when o.id is not null then
-               --without the executables, which only a run needs
+               --the collections are added by add_collections
                &&ut3_owner..ut_suite_cache_row(
                  c.id, c.self_type, c.path, c.object_owner, c.object_name, c.name,
                  c.line_no, c.parse_time, c.description, c.rollback_type, c.disabled_flag, c.disabled_reason,
                  null,
                  null, null, null, null, null, null,
-                 null, c.tags, null
+                 null, null, case when l_with_executables = 'Y' then c.item end
                )
              else &&ut3_owner..ut_suite_cache_row(
-                    null, 'UT_LOGICAL_SUITE', o.path, o.object_owner, o.object_name, o.object_name,
+                    null, &&ut3_owner..ut_utils.gc_self_type_logical_suite, o.path, o.object_owner, o.object_name, o.object_name,
                     null, null, null, null, 0, null,
                     case
                       when h.id is null then &&ut3_owner..ut_varchar2_rows()
@@ -227,9 +327,10 @@ create or replace noneditionable package body ut_suite_cache_manager is
         on o.id is null
        and h.object_owner = o.object_owner
        and h.path = o.path
-       and h.self_type = 'UT_SUITE'
+       and h.self_type = &&ut3_owner..ut_utils.gc_self_type_suite
      order by o.order1 desc;
 
+    add_collections(l_results, a_with_executables);
     return l_results;
   end;
 
@@ -345,7 +446,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
           with suites as (
                select treat(value(x) as &&ut3_owner..ut_suite) i
                  from table(a_suite_items) x
-                where x.self_type in( 'UT_SUITE', 'UT_SUITE_CONTEXT' ) )
+                where x.self_type in ( &&ut3_owner..ut_utils.gc_self_type_suite, &&ut3_owner..ut_utils.gc_self_type_suite_context ) )
           select /*+ no_parallel */ &&ut3_owner..ut_suite_cache_seq.nextval, s.i.self_type as self_type, s.i.path as path,
                  upper(s.i.object_owner) as object_owner, upper(s.i.object_name) as object_name, upper(s.i.name) as name,
                  s.i.line_no as line_no, s.i.parse_time as parse_time, s.i.description as description,
@@ -371,7 +472,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
           with tests as (
                select treat(value(x) as &&ut3_owner..ut_test) t
                  from table ( a_suite_items ) x
-                where x.self_type in ( 'UT_TEST' ) )
+                where x.self_type = &&ut3_owner..ut_utils.gc_self_type_test )
         select /*+ no_parallel */ &&ut3_owner..ut_suite_cache_seq.nextval, s.t.self_type as self_type, s.t.path as path,
                upper(s.t.object_owner) as object_owner, upper(s.t.object_name) as object_name, upper(s.t.name) as name,
                s.t.line_no as line_no, s.t.parse_time as parse_time, s.t.description as description,
