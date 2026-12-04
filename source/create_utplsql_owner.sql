@@ -13,6 +13,11 @@
   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
   See the License for the specific language governing permissions and
   limitations under the License.
+
+  Creates the utPLSQL owner with the privileges it needs to install utPLSQL into its own schema.
+  It also creates the code based access control (CBAC) role and the application context used by utPLSQL,
+  so the owner can install utPLSQL without the CREATE ROLE and CREATE ANY CONTEXT privileges.
+  The role is granted to the owner with DELEGATE OPTION, which lets the owner grant it to utPLSQL packages but not to users.
 */
 whenever sqlerror exit failure rollback
 whenever oserror exit failure rollback
@@ -27,17 +32,36 @@ define ut3_tablespace   = &3
 
 prompt Creating utPLSQL user &&ut3_owner_schema
 
-create user &ut3_owner_schema identified by "&ut3_password" default tablespace &ut3_tablespace quota unlimited on &ut3_tablespace;
+create user &&ut3_owner_schema identified by "&&ut3_password" default tablespace &&ut3_tablespace;
 
-grant create session, create sequence, create procedure, create type, create table, create view, create synonym to &ut3_owner_schema;
+prompt Granting privileges, creating role &&ut3_owner_schema._cbac_modify_objects_role and application context &&ut3_owner_schema._info
 
-grant execute on dbms_lock to &ut3_owner_schema;
-grant execute on dbms_crypto to &ut3_owner_schema;
-grant execute on dbms_lob    to &ut3_owner_schema;
-grant execute on dbms_xmlgen to &ut3_owner_schema;
-grant execute on dbms_sql    to &ut3_owner_schema;
-grant execute on dbms_random to &ut3_owner_schema;
+-- The statements between the markers below are embedded in the installation documentation (docs/userguide/install.md).
+-- --8<-- [start:owner_privileges]
+alter user &&ut3_owner_schema quota unlimited on &&ut3_tablespace;
 
+grant create session, create sequence, create procedure, create type, create table, create view, create synonym, alter session to &&ut3_owner_schema;
 
-grant alter session to &ut3_owner_schema;
+grant execute on dbms_lock   to &&ut3_owner_schema;
+grant execute on dbms_crypto to &&ut3_owner_schema;
+grant execute on dbms_lob    to &&ut3_owner_schema;
+grant execute on dbms_xmlgen to &&ut3_owner_schema;
+grant execute on dbms_sql    to &&ut3_owner_schema;
+grant execute on dbms_random to &&ut3_owner_schema;
+
+declare
+  e_role_exists exception;
+  pragma exception_init(e_role_exists, -1921);
+begin
+  execute immediate 'create role &&ut3_owner_schema._cbac_modify_objects_role';
+exception
+  when e_role_exists then
+    null;
+end;
+/
+
+grant &&ut3_owner_schema._cbac_modify_objects_role to &&ut3_owner_schema with delegate option;
+
+create or replace context &&ut3_owner_schema._info using &&ut3_owner_schema..ut_session_context;
+-- --8<-- [end:owner_privileges]
 
