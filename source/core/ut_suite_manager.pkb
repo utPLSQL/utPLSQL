@@ -20,6 +20,8 @@ create or replace noneditionable package body ut_suite_manager is
   cursor c_cached_suites_cursor is select * from table(ut_suite_cache_rows());
   type tt_cached_suites         is table of c_cached_suites_cursor%rowtype;
   type t_item_levels is table of ut_suite_items index by binary_integer;
+  -- keys (owner:path) of the suites that have a test with a --%testcasesource below them, see get_source_test_suites
+  type t_source_test_suites is table of boolean index by varchar2(4000);
   ------------------
 
   procedure validate_paths(a_paths in ut_varchar2_list) is
@@ -423,20 +425,52 @@ create or replace noneditionable package body ut_suite_manager is
     return ut_suite_cache_manager.get_schema_paths(l_paths);
   end;
 
-  procedure add_suites_for_paths(
-    a_schema_paths   ut_path_items,
-    a_suites         in out nocopy ut_suite_items,
-    a_random_seed    positive,
-    a_tags           varchar2 := null
-  ) is
+  function get_source_test_suite_key(a_item ut_suite_item) return varchar2 is
   begin
+    return a_item.object_owner || ':' || a_item.path;
+  end;
+
+  /*
+    The suites above the tests with a --%testcasesource among the rows: add_source_test_cases goes only into these suites.
+  */
+  function get_source_test_suites(a_suite_rows ut_suite_cache_rows) return t_source_test_suites is
+    l_result t_source_test_suites;
+    l_path   varchar2(4000);
+    l_key    varchar2(4000);
+  begin
+    for i in 1 .. a_suite_rows.count loop
+      if a_suite_rows(i).item.call_source is not null then
+        l_path := a_suite_rows(i).path;
+        loop
+          l_path := substr(l_path, 1, instr(l_path, '.', -1) - 1);
+          l_key := a_suite_rows(i).object_owner || ':' || l_path;
+          -- the suites above an added suite are added too
+          exit when l_path is null or l_result.exists(l_key);
+          l_result(l_key) := true;
+        end loop;
+      end if;
+    end loop;
+    return l_result;
+  end;
+
+  procedure add_suites_for_paths(
+    a_schema_paths       ut_path_items,
+    a_suites             in out nocopy ut_suite_items,
+    a_random_seed        positive,
+    a_tags               varchar2 := null,
+    a_source_test_suites out nocopy t_source_test_suites
+  ) is
+    l_suite_rows ut_suite_cache_rows;
+  begin
+    l_suite_rows := get_cached_suite_data(
+      a_schema_paths,
+      a_random_seed,
+      a_tags
+    );
+    a_source_test_suites := get_source_test_suites(l_suite_rows);
     reconstruct_from_cache(
       a_suites,
-      get_cached_suite_data(
-        a_schema_paths,
-        a_random_seed,
-        a_tags
-      )
+      l_suite_rows
     );
   end;
 
@@ -462,13 +496,27 @@ create or replace noneditionable package body ut_suite_manager is
     and the run executes the same test cases that ut_runner.get_suites_info lists (#1326).
     The functions are called before any beforeall, so their result doesn't depend on the run.
     A function that fails makes its test error when it runs, not the run.
+    Copying suite items is expensive, so only the suites in a_source_test_suites are changed (in place),
+    and the items of a suite are rebuilt only when the suite has a test with a --%testcasesource.
   */
-  procedure add_source_test_cases(a_suite in out nocopy ut_logical_suite, a_filters ut_key_value_pairs) is
-    l_items    ut_suite_items := ut_suite_items();
-    l_suite    ut_logical_suite;
-    l_test     ut_test;
-    l_cases    ut_suite_items;
-    l_selected ut_integer_list;
+  procedure add_source_test_cases(
+    a_suite              in out nocopy ut_logical_suite,
+    a_filters            ut_key_value_pairs,
+    a_source_test_suites t_source_test_suites
+  ) is
+    l_items             ut_suite_items := ut_suite_items();
+    l_suite             ut_logical_suite;
+    l_test              ut_test;
+    l_cases             ut_suite_items;
+    l_selected          ut_integer_list;
+    l_has_source_tests  boolean := false;
+
+    function is_source_test(a_item ut_suite_item) return boolean is
+    begin
+      return a_item is of (ut_test)
+        and treat(a_item as ut_test).item.call_source is not null
+        and not a_item.get_disabled_flag();
+    end;
 
     procedure add_item(a_item ut_suite_item) is
     begin
@@ -478,12 +526,21 @@ create or replace noneditionable package body ut_suite_manager is
   begin
     for i in 1 .. a_suite.items.count loop
       if a_suite.items(i) is of (ut_logical_suite) then
-        l_suite := treat(a_suite.items(i) as ut_logical_suite);
-        add_source_test_cases(l_suite, a_filters);
-        add_item(l_suite);
-      elsif a_suite.items(i) is of (ut_test)
-        and treat(a_suite.items(i) as ut_test).item.call_source is not null
-        and not a_suite.items(i).get_disabled_flag() then
+        if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i))) then
+          l_suite := treat(a_suite.items(i) as ut_logical_suite);
+          add_source_test_cases(l_suite, a_filters, a_source_test_suites);
+          a_suite.items(i) := l_suite;
+        end if;
+      elsif is_source_test(a_suite.items(i)) then
+        l_has_source_tests := true;
+      end if;
+    end loop;
+    if not l_has_source_tests then
+      return;
+    end if;
+
+    for i in 1 .. a_suite.items.count loop
+      if is_source_test(a_suite.items(i)) then
         l_test := treat(a_suite.items(i) as ut_test);
         l_cases := null;
         begin
@@ -590,6 +647,7 @@ create or replace noneditionable package body ut_suite_manager is
     l_schema_paths ut_path_items;
     l_filters      ut_key_value_pairs;
     l_suite        ut_logical_suite;
+    l_source_test_suites t_source_test_suites;
   begin
     ut_event_manager.trigger_event('configure_execution_by_path - start');
     --raise an error for an invalid tag expression even when the paths select no tests to evaluate it on
@@ -603,16 +661,20 @@ create or replace noneditionable package body ut_suite_manager is
       l_schema_paths,
       a_suites,
       a_random_seed,
-      a_tags
+      a_tags,
+      l_source_test_suites
     );
-    l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
-    for i in 1 .. a_suites.count loop
-      if a_suites(i) is of (ut_logical_suite) then
-        l_suite := treat(a_suites(i) as ut_logical_suite);
-        add_source_test_cases(l_suite, l_filters);
-        a_suites(i) := l_suite;
-      end if;
-    end loop;
+    if l_source_test_suites.count > 0 then
+      l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
+      for i in 1 .. a_suites.count loop
+        if a_suites(i) is of (ut_logical_suite)
+          and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i))) then
+          l_suite := treat(a_suites(i) as ut_logical_suite);
+          add_source_test_cases(l_suite, l_filters, l_source_test_suites);
+          a_suites(i) := l_suite;
+        end if;
+      end loop;
+    end if;
 
     ut_event_manager.trigger_event('configure_execution_by_path - end');
   end configure_execution_by_path;

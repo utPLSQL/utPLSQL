@@ -195,12 +195,27 @@ create or replace noneditionable type body ut_test as
     l_array         json_array_t;
     l_test          ut_test;
     l_result        ut_suite_items := ut_suite_items();
+    -- PL/SQL compilation error
+    ex_call_not_compiled exception;
+    pragma exception_init(ex_call_not_compiled, -6550);
 
     procedure raise_invalid(a_message varchar2) is
     begin
       raise_application_error(
         ut_utils.gc_invalid_test_case_source, 'The --%testcasesource function ' || self.item.call_source || ' ' || a_message || '.'
       );
+    end;
+
+    -- explains why the call of the function doesn't compile; reading the metadata is slow, so it is done only then
+    procedure raise_if_not_callable is
+    begin
+      l_return_type := ut_metadata.get_function_return_type(l_owner, l_package, l_function);
+      if l_return_type.data_type is null then
+        raise_invalid('doesn''t exist or can''t be called without arguments');
+      elsif not (l_return_type.data_type = 'OBJECT' and l_return_type.type_name = 'JSON_ARRAY_T') then
+        -- json_array_t rather than text or a cursor, so that what the function returns is a JSON array (#1326)
+        raise_invalid('must return json_array_t, not ' || nvl(l_return_type.type_name, l_return_type.data_type));
+      end if;
     end;
   begin
     case l_parts.count
@@ -220,31 +235,33 @@ create or replace noneditionable type body ut_test as
     l_function_call :=
       dbms_assert.enquote_name(l_owner, false) || '.' || dbms_assert.enquote_name(l_package, false) || '.'
       || dbms_assert.enquote_name(l_function, false) || '()';
-    l_return_type := ut_metadata.get_function_return_type(l_owner, l_package, l_function);
-    if l_return_type.data_type is null then
-      raise_invalid('doesn''t exist or can''t be called without arguments');
-    elsif not (l_return_type.data_type = 'OBJECT' and l_return_type.type_name = 'JSON_ARRAY_T') then
-      -- json_array_t rather than text or a cursor, so that what the function returns is a JSON array (#1326)
-      raise_invalid('must return json_array_t, not ' || nvl(l_return_type.type_name, l_return_type.data_type));
-    end if;
-
-    execute immediate
-      'declare l_ut_cases json_array_t := ' || l_function_call || ';' ||
-      ' begin if l_ut_cases is not null then :ut_json := l_ut_cases.to_clob(); else :ut_json := null; end if; end;'
-      using out l_json;
+    begin
+      -- the call compiles only for a function that can be called without arguments and returns json_array_t
+      execute immediate
+        'declare l_ut_cases json_array_t := ' || l_function_call || ';' ||
+        ' begin if l_ut_cases is not null then :ut_json := l_ut_cases.to_clob(); else :ut_json := null; end if; end;'
+        using out l_json;
+    exception
+      when ex_call_not_compiled then
+        raise_if_not_callable();
+        raise;
+    end;
     -- a function that returns null has no test cases
     if l_json is null then
       return l_result;
     end if;
 
-    l_parameters :=
-      ut_metadata.get_package_parameters(upper(self.item.owner_name), upper(self.item.object_name), upper(self.item.procedure_name));
-    for i in 1 .. l_parameters.count loop
-      if l_parameters(i).overload = l_parameters(1).overload and l_parameters(i).parameter_name is not null then
-        l_names.extend;
-        l_names(l_names.last) := l_parameters(i).parameter_name;
-      end if;
-    end loop;
+    -- parameter names are needed only for placeholders that refer to values by name, e.g. {a_value} (not {1})
+    if regexp_like(self.description, '\{[[:alnum:]_$#]*[[:alpha:]_$#][[:alnum:]_$#]*\}') then
+      l_parameters :=
+        ut_metadata.get_package_parameters(upper(self.item.owner_name), upper(self.item.object_name), upper(self.item.procedure_name));
+      for i in 1 .. l_parameters.count loop
+        if l_parameters(i).overload = l_parameters(1).overload and l_parameters(i).parameter_name is not null then
+          l_names.extend;
+          l_names(l_names.last) := l_parameters(i).parameter_name;
+        end if;
+      end loop;
+    end if;
     -- each element is a test case, also one that is no JSON array or object: it errors when it runs;
     -- its JSON text is converted to the parameter types when the test case runs
     l_array := json_array_t.parse(l_json);

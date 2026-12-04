@@ -97,17 +97,17 @@ create or replace noneditionable package body ut_metadata as
     l_result    t_parameter;
     l_view_name varchar2(200 char) := get_dba_view('dba_arguments');
   begin
+    -- the arguments of the function are read once: a correlated subquery on all_arguments takes about 90 ms per call
     execute immediate
       'select /*+ no_parallel */ r.object_name, nvl(r.overload, ''0''), null, null, r.data_type, r.type_owner, r.type_name, r.type_subname' ||
-      '  from ' || l_view_name || ' r' ||
-      ' where r.owner = :a_owner_name and r.package_name = :a_package_name and r.object_name = :a_function_name' ||
-      '   and r.position = 0 and r.data_level = 0' ||
-      '   and not exists (' ||
-      '         select 1 from ' || l_view_name || ' a' ||
-      '          where a.owner = r.owner and a.package_name = r.package_name and a.object_name = r.object_name' ||
-      '            and nvl(a.overload, ''0'') = nvl(r.overload, ''0'') and a.position > 0 and a.data_level = 0' ||
-      '            and a.defaulted = ''N''' ||
-      '       )' ||
+      '  from (' ||
+      '         select a.object_name, a.overload, a.position, a.data_type, a.type_owner, a.type_name, a.type_subname,' ||
+      '                count(case when a.position > 0 and a.defaulted = ''N'' then 1 end) over (partition by a.overload) as required_arguments' ||
+      '           from ' || l_view_name || ' a' ||
+      '          where a.owner = :a_owner_name and a.package_name = :a_package_name and a.object_name = :a_function_name' ||
+      '            and a.data_level = 0' ||
+      '       ) r' ||
+      ' where r.position = 0 and r.required_arguments = 0' ||
       ' order by r.overload fetch first 1 row only'
       into l_result using a_owner_name, a_package_name, a_function_name;
     return l_result;
