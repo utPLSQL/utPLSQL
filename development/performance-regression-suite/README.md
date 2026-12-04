@@ -15,11 +15,20 @@ The user `UT3_PERF` owns 300 generated suite packages ([create_perf_suites.sql](
 - 10 areas × 10 modules × 3 packages, on suitepaths `perf.areaAA.modMM`.
   The third package of each module is on the suitepath of the first one (`perf.areaAA.modMM.perf_aAA_mMM_p1`), so it is a suite below another package.
 - Each package has 3 tests directly in the suite and 3 contexts, each with 7 tests and a nested context with 3 tests: 33 tests.
+- Each package also has two tests with test cases, directly in the suite:
+  - `t_0_4` with two `--%testcase` annotations: 2 tests, `t_0_4[1]` and `t_0_4[2]`, each a row in the suite cache.
+  - `t_0_5` with `--%testcasesource(test_cases)`: one row in the suite cache. A run calls the function `test_cases`
+    of the package, which returns 3 test cases, and builds 3 tests.
 - Tags: `areaAA` and `pkgN` on the package, `ctxN` on a context, `nested` on a nested context,
-  `fast` or `slow` on each test, and `rare` on every 10th test.
+  `fast` or `slow` on each test, and `rare` on every 10th test. `t_0_4` is `slow` and `t_0_5` `fast`, with all their test cases.
 
-That is 300 suites, 1800 contexts, 9900 tests and 111 logical suites (`perf`, the areas and the modules): 12111 suite items, with paths up to 8 levels deep.
+That is 300 suites, 1800 contexts and 111 logical suites (`perf`, the areas and the modules), with paths up to 8 levels deep.
+The suite cache has 10800 tests (36 per package), so 13011 suite items.
+A run of all packages has 11400 tests (38 per package), so 13611 suite items.
 The sizes are constants at the top of the script.
+
+Versions of utPLSQL before `--%testcase` and `--%testcasesource` ignore these annotations, with a warning,
+and build `t_0_4` and `t_0_5` as one test each. Their `items`, `tests` and `hash` differ from those of the current version.
 
 [benchmark.sql](benchmark.sql) runs each case 5 times (`c_iterations`) as `UT3_DEVELOP` and prints:
 
@@ -93,7 +102,7 @@ set `FRAMEWORK_SCHEMA` and `FRAMEWORK_PASSWORD`, run `grant` once to grant it th
 FRAMEWORK_SCHEMA=ut3_v323 FRAMEWORK_PASSWORD=ut3 development/performance-regression-suite/run.sh grant
 FRAMEWORK_SCHEMA=ut3_v323 FRAMEWORK_PASSWORD=ut3 development/performance-regression-suite/run.sh run_start 5
 ```
-Leave `UT3_PERF` dropped when you are done: its 12111 cache rows make the full test run slower.
+Leave `UT3_PERF` dropped when you are done: its 13011 cache rows make the full test run slower.
 
 `stats` shows the averages since the statements were last parsed.
 A statement whose text changed gets a new cursor, but recompiling a package does not reset the cursors of its unchanged statements:
@@ -102,40 +111,73 @@ to see the numbers of one version only, flush the shared pool (as SYS: `alter sy
 ## Baseline
 
 Suite cache code with all joins on paths done as equality joins (the paths above an item are generated from its path by recursive subqueries),
-and with the collections of the cache rows fetched apart from the rows (see [Findings](#findings)).
+and with the collections of the cache rows fetched apart from the rows (see [Findings](#findings)),
+with `--%testcase` and `--%testcasesource` (commit d74cdfa5).
 Oracle AI Database 26ai Free (23.26.2) in Docker on a laptop.
 The times depend on the machine, so compare the runs on the same database; the `rows`, `tests` and `hash` columns must not change.
 
+`benchmark`:
+
 ```
 case                              acc      rows  tests        hash  best_ms median_ms   avg_ms worst_ms stddev_ms
-schema                            skip    12111   9900    97563137      806       822      878     1042        99
-schema                            check   12111   9900    97563137      832       846      846      864        14
-suitepath perf.area03             skip     1212    990   602595247      140       142      142      143         1
-suitepath perf.area0*.mod05       skip     1099    891   446030478      165       168      489     1060       446
-package perf_a03_m05_p1           skip       43     33   817417386       54        56       57       59         2
-package perf_a03_m05_p3           skip       44     33    81212839       56        57       57       59         1
-package perf_a03_m05_p3           check      44     33    81212839       57        57       57       58         1
-test perf_a03_m05_p2.t_2_5        skip        6      1   849854145       52        53       53       55         1
-tags area03&ctx2&fast             skip      252    150   168547228      720       725      725      731         4
-tags !slow                        skip     7311   5100   870089790     1075      1097     1098     1114        15
-tags nested&rare                  skip     3111    900    33890466      818       837      835      855        13
-tags pkg1&pkg3                    skip     4211   3300  1002031980      907       916      915      921         5
-tags !slow                        check    7311   5100   870089790     1117      1134     1138     1156        15
-tags pkg2|rare on perf.area03     skip      612    390   691450191      150       152      153      157         3
+schema                            skip    13011  10800    62888546      955       998     1024     1118        64
+schema                            check   13011  10800    62888546     1000      1018     1026     1057        23
+suitepath perf.area03             skip     1302   1080   443792781      153       158      159      169         6
+suitepath perf.area0*.mod05       skip     1180    972   907759607      183       186      188      196         5
+package perf_a03_m05_p1           skip       46     36   821433911       47        50       50       54         3
+package perf_a03_m05_p3           skip       47     36   336642957       47        48       49       54         3
+package perf_a03_m05_p3           check      47     36   336642957       48        49       49       52         2
+test perf_a03_m05_p2.t_2_5        skip        6      1   849854145       45        46       46       47         1
+testcase perf_a03_m05_p2.t_0_4    skip        6      2   617043067       44        45       45       47         1
+testcase ...t_0_4[2]              skip        5      1   832520948       44        45       45       46         1
+source perf_a03_m05_p2.t_0_5      skip        5      1   986428215       43        45       46       54         4
+source ...t_0_5[2]                skip        5      1   986428215       45        45       46       49         2
+tags area03&ctx2&fast             skip      252    150   168547228      830       841      842      860        11
+tags !slow                        skip     7611   5400   401895178     1260      1280     1283     1319        22
+tags nested&rare                  skip     3111    900    33890466      936       943      953      987        21
+tags pkg1&pkg3                    skip     4511   3600   578494417     1073      1085     1102     1175        42
+tags !slow                        check    7611   5400   401895178     1306      1345     1388     1576       109
+tags pkg2|rare on perf.area03     skip      642    420   241844070      189       214      212      237        22
 ```
 
-The worst run of `suitepath perf.area0*.mod05` is its first run, which parses the statements.
+The suite cache has a single row for a test with `--%testcasesource`, so `source ...t_0_5[2]` returns the same rows as `source perf_a03_m05_p2.t_0_5`.
+
+`run_start 5`, where each test with `--%testcasesource` calls its function and is replaced by its 3 test cases:
+
+```
+case                                items  tests        hash  best_ms median_ms   avg_ms worst_ms stddev_ms
+schema                              13611  11400   340752343    49637     50193    50527    51568       860
+suitepath perf.area03                1362   1140   412855045     3726      3740     3742     3758        12
+suitepath perf.area0*.mod05          1234   1026   488337980     3378      3409     3406     3427        18
+package perf_a03_m05_p1                48     38   155348106      185       185      186      189         2
+package perf_a03_m05_p3                49     38   837629286      187       191      190      191         2
+test perf_a03_m05_p2.t_2_5              6      1   876301656       72        73       73       74         1
+testcase perf_a03_m05_p2.t_0_4          6      2   218836157       71        73       73       75         1
+testcase ...t_0_4[2]                    5      1    21965569       71        73       72       74         1
+source perf_a03_m05_p2.t_0_5            7      3   178905327      161       163      164      167         3
+source ...t_0_5[2]                      5      1  1056141940      159       162      163      167         3
+tags area03&ctx2&fast                 252    150   487430298     1008      1020     1019     1031         8
+tags !slow                           8211   6000   683038920    45539     45842    46409    47970      1073
+tags nested&rare                     3111    900   584486553     3044      3046     3049     3059         6
+tags pkg1&pkg3                       4711   3800   701602842    14364     14490    14516    14706       127
+tags pkg2|rare on perf.area03         662    440   776973394     1506      1508     1518     1539        16
+```
+
+The cases that include tests with `--%testcasesource` are the slow ones: `source perf_a03_m05_p2.t_0_5` takes 163 ms against 73 ms for a plain test,
+and `schema` (300 such tests) 50 s, while `tags nested&rare`, which selects none of them, takes 3 s for 3111 items.
 
 Expected results of the tag cases, which follow from the generated tags:
 
 - `area03&ctx2&fast`: 30 packages × 5 fast tests in context `c2` = 150 tests.
-- `!slow`: 17 fast tests per package × 300 = 5100 tests.
-- `pkg1&pkg3`: all 33 tests of the 100 packages `p3`, which inherit `pkg1` from package `p1` above them = 3300 tests.
+- `!slow`: 17 fast tests and `t_0_5` per package: 18 × 300 = 5400 tests in `benchmark`; with the 3 test cases of `t_0_5`, 20 × 300 = 6000 tests in `run_start`.
+- `pkg1&pkg3`: all tests of the 100 packages `p3`, which inherit `pkg1` from package `p1` above them: 36 × 100 = 3600 tests in `benchmark`, 38 × 100 = 3800 in `run_start`.
 
 ## Before and after: the develop branch
 
 `benchmark` on the suite cache code of the `develop` branch (commit 7d7dcf59), on the same database.
-The results (`rows`, `tests`, `hash`) are the same as in the baseline.
+This comparison and the next one were measured before the tests with test cases were added to the generated packages (33 tests per package, 12111 suite items),
+so their `rows`, `items`, `tests` and `hash` differ from the current baseline. The results were the same in all versions compared.
+"Baseline" in these two comparisons is the suite cache code of that time, before `--%testcase` and `--%testcasesource`, measured on those suites.
 
 ```
 case                              acc      rows  tests        hash  best_ms median_ms   avg_ms worst_ms stddev_ms
