@@ -127,7 +127,7 @@ sqlplus sys/sys_pass@db as sysdba @install_headless_with_trigger.sql utp3 my_ver
 
 ## Installing as the utPLSQL schema owner
 Use this procedure when you have no DBA privileges, for example on a managed or cloud database where a DBA team or a self-service portal creates database users.
-A DBA prepares the utPLSQL schema once. You install, upgrade and uninstall utPLSQL as the schema owner.
+A DBA prepares the utPLSQL schema once. You install and upgrade utPLSQL as the schema owner.
 
 1. Ask a DBA to prepare the utPLSQL schema.
    If the DBA can run scripts, ask them to run `create_utplsql_owner.sql` as `SYSDBA`, see [Creating schema for utPLSQL](#creating-schema-for-utplsql).
@@ -156,15 +156,10 @@ A DBA prepares the utPLSQL schema once. You install, upgrade and uninstall utPLS
    Grants and synonyms for public need DBA privileges.
 4. Optionally, ask a DBA to install the [DDL trigger](#ddl-trigger).
 
-To upgrade utPLSQL, uninstall it and install the new version as the utPLSQL schema owner.
-The role and the context stay in place, so the upgrade needs no DBA.
+To upgrade utPLSQL, [purge the utPLSQL schema](#purging-the-utplsql-schema), install the new version as the utPLSQL schema owner and give other users access again.
+The role and the context stay in place, so the upgrade needs no DBA, unless the DDL trigger has to be installed again.
 
-To remove utPLSQL completely, uninstall it and ask a DBA to drop the role and the context:
-
-```sql
-drop role ut3_cbac_modify_objects_role;
-drop context ut3_info;
-```
+To remove utPLSQL completely, ask a DBA to [drop the utPLSQL schema](#dropping-the-utplsql-schema).
 
 ## Manual installation procedure
 
@@ -319,6 +314,69 @@ Running code coverage on objects that the user does not own will **not produce a
 
 ## Uninstalling utPLSQL
 
+We highly recommend removing utPLSQL by [dropping and recreating the utPLSQL schema](#dropping-the-utplsql-schema), or by [purging the utPLSQL schema](#purging-the-utplsql-schema).
+Both work whatever utPLSQL version is installed in the database.
+
+The [uninstall script](#using-the-uninstall-script) is provided as well, but it only works for the utPLSQL version of the sources it comes with, not for the version that is installed in the database.
+
+### Dropping the utPLSQL schema
+Run the script `drop_utplsql_owner.sql` as `SYSDBA` from the `source` directory, providing the `schema_name` of utPLSQL as parameter.
+The script drops:
+
+- the DDL trigger, if it is installed
+- the public and private synonyms pointing to the utPLSQL schema
+- the utPLSQL schema with all its objects
+- the role `<utPLSQL schema>_cbac_modify_objects_role` and the application context `<utPLSQL schema>_info`
+
+Example invocation:
+```bash
+cd source
+sqlplus sys/sys_password@database as sysdba @drop_utplsql_owner.sql ut3
+```
+
+To install utPLSQL again, use the [headless installation](#headless-installation), or [create the utPLSQL schema](#creating-schema-for-utplsql) and install utPLSQL into it.
+
+??? note "Statements run by `drop_utplsql_owner.sql`"
+    A DBA who doesn't run scripts can run these statements in SQL*Plus or SQLcl instead.
+    Set `ut3_owner_schema` to the name of the utPLSQL schema.
+
+    ```sql
+    define ut3_owner_schema = ut3
+
+    --8<-- "source/drop_utplsql_owner.sql:drop_owner"
+    ```
+
+### Purging the utPLSQL schema
+Purging needs no DBA privileges, so it suits a utPLSQL schema that you [installed as the schema owner](#installing-as-the-utplsql-schema-owner).
+Run the script `purge_utplsql_owner.sql` as the utPLSQL schema owner from the `source` directory, providing the `schema_name` of utPLSQL as parameter.
+The script drops all objects in the utPLSQL schema, including the [DDL trigger](#ddl-trigger) and any objects of your own, such as custom reporters.
+It stops without dropping anything when another user runs it.
+
+Example invocation:
+```bash
+cd source
+sqlplus ut3/ut3_password@database @purge_utplsql_owner.sql ut3
+```
+
+What is not purged:
+
+- the utPLSQL schema, the role `<utPLSQL schema>_cbac_modify_objects_role` and the application context `<utPLSQL schema>_info`, so you can install utPLSQL again without a DBA
+- the public and private synonyms pointing to the utPLSQL schema
+
+The grants on utPLSQL objects are dropped with the objects.
+After you install utPLSQL again, give the grants again, see [Allowing other users to access the utPLSQL framework](#allowing-other-users-to-access-the-utplsql-framework).
+If the DDL trigger was installed, ask a DBA to install it again.
+
+??? note "Statements run by `purge_utplsql_owner.sql`"
+    Set `ut3_owner_schema` to the name of the utPLSQL schema.
+
+    ```sql
+    define ut3_owner_schema = ut3
+
+    --8<-- "source/purge_utplsql_owner.sql:purge_owner"
+    ```
+
+### Using the uninstall script
 To uninstall run `uninstall.sql` and provide `schema_name` where utPLSQL is installed.
 
 Example invocation:
@@ -327,22 +385,19 @@ cd source
 sqlplus admin/admins_password@database @uninstall.sql ut3
 ```
 
-The uninstall script will remove all the objects installed by the installation script.
-Additionally, all the public and private synonyms pointing to the objects in the utPLSQL schema will be removed.
+!!! warning "The uninstall script only works with the exact utPLSQL version."
+    For example, the uninstall script of version 3.1.11 doesn't correctly remove version 3.0.0 from your database. 
 
-If you have extended any utPLSQL types such as a custom reporter, these will need to be dropped before the uninstall, otherwise the uninstall script might fail.
-
-The uninstall script does not drop the schema.
-It also keeps the application context `<utPLSQL schema>_info`, and keeps the role `<utPLSQL schema>_cbac_modify_objects_role` when the uninstalling user has no privilege to drop it, so utPLSQL can be installed again without a DBA.
-
-**In order for the uninstall to be successful, you need to use the uninstall script that was provided with the exact utPLSQL version installed on your database.**
-i.e. the uninstall script provided with version 3.1.11 will not work correctly  if you want to remove version 3.0.0 from your database.
-
-Alternatively you can drop the user that owns utPLSQL and re-create it using headless install.
+!!! warning "The uninstall script does not drop the schema."
+    It also keeps the application context `<utPLSQL schema>_info`, and keeps the role `<utPLSQL schema>_cbac_modify_objects_role` when the uninstalling user has no privilege to drop it, so utPLSQL can be installed again without a DBA.
+    The uninstall script removes all the objects installed by the installation script, and the public and private synonyms pointing to the objects in the utPLSQL schema.
+    If you have extended any utPLSQL types such as a custom reporter, these will need to be dropped before the uninstall, otherwise the uninstall script might fail.
 
 ## Version upgrade
 
-Currently, the only way to upgrade version of utPLSQL v3.0.0 and above is to remove the previous version and install the new version.
+To upgrade utPLSQL, remove the installed version by [dropping and recreating the utPLSQL schema](#dropping-the-utplsql-schema) or by [purging the utPLSQL schema](#purging-the-utplsql-schema), and install the new version.
+Use the scripts from the sources of the new version.
+Both ways also remove the grants to other users, so give them again after the installation.
 
 ## Working with utPLSQL v2
 

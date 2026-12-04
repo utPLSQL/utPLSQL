@@ -17,6 +17,8 @@
 
 @@define_ut3_owner_param.sql
 
+alter session set current_schema = &&ut3_owner;
+
 @@check_sys_grants.sql "'ADMINISTER DATABASE TRIGGER','CREATE TRIGGER'"
 
 grant administer database trigger to &&ut3_owner;
