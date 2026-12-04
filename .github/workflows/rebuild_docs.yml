@@ -51,7 +51,8 @@ jobs:
           git fetch --quiet origin gh-pages
           for VERSION in ${{ inputs.versions }}; do
             echo "=== Rebuilding $VERSION ==="
-            git checkout "tags/${VERSION}" -- docs/
+            # The documentation embeds parts of the install scripts, so take them from the same tag
+            git checkout "tags/${VERSION}" -- docs/ source/
             # Use the current look and feel (colors, footer, top bar) for every version;
             # tags released since the restyling carry their own, older copies of these files
             git checkout HEAD -- docs/stylesheets docs/overrides
@@ -63,5 +64,5 @@ jobs:
               echo "Published documentation version for ${VERSION} not found, version badge left unchanged"
             fi
             mike deploy -p "${VERSION}"
-            git checkout HEAD -- docs/ mkdocs.yml
+            git checkout HEAD -- docs/ source/ mkdocs.yml
           done

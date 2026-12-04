@@ -180,6 +180,17 @@ Some information in debug log might be redundant.
      - db object names<br>
      - etc.
 
+## Support line
+
+utPLSQL is free and open source. Support and sponsorship provides funding for the project. To let teams know that commercial support is available and that their organization can help keep the project maintained, some reporters enrich their output with this line:
+
+```
+Using utPLSQL at work? Get support and help keep it maintained: https://utplsql.org/support
+```
+
+To switch the line off, call `ut.run` or `ut_runner.run` with `a_support_info => false` (or `a_support_info => 0` with `ut.run` functions).
+See [Switching off the support line](running-unit-tests.md#switching-off-the-support-line).
+
 ## Custom reporters
 
 It is possible to add your own reporters by creating an appropriate object type. 

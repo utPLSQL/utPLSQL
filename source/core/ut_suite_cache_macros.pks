@@ -26,7 +26,7 @@ create or replace noneditionable package ut_suite_cache_macros authid definer as
 
   /**
    * Table SQL macro matching suite items with run paths: the single definition of which items a run path selects.
-   * Returns one row (path_id, object_owner, path, test_case_no) for every pair of a path and an item it selects:
+   * Returns one row (path_id, id, object_owner, object_name, path, test_case_no) for every pair of a path and an item it selects:
    * - schema:                         all items of the schema
    * - schema.package[.*]:             all items of the package
    * - schema.package.procedure:       the items named like the procedure, and its test cases (procedure[n])
@@ -37,7 +37,7 @@ create or replace noneditionable package ut_suite_cache_macros authid definer as
    * A test with a --%testcasesource has a single item for its test cases: a path ending in [n] selects it,
    * with test_case_no n; test_case_no is null for all other pairs.
    *
-   * @param a_items table or query with columns object_owner, object_name, name, path (as in ut_suite_cache)
+   * @param a_items table or query with columns id, object_owner, object_name, name, path (as in ut_suite_cache)
    *                and has_test_case_source ('Y' for a test with a --%testcasesource), without collection columns
    * @param a_paths table or query with columns path_id and the columns of ut_path_item
    */

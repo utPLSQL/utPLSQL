@@ -21,7 +21,7 @@ create table ut_suite_cache
   nested table before_test_list store as ut_suite_cache_before_test
   nested table after_test_list store as ut_suite_cache_after_test
   nested table expected_error_codes store as ut_suite_cache_throws
-  nested table tags store as ut_suite_cache_tags return as locator
+  nested table tags store as ut_suite_cache_tags
 /
 
 alter table ut_suite_cache modify (object_owner not null, path not null, self_type not null, object_name not null, name not null, parse_time not null)

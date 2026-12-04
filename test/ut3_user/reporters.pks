@@ -1,5 +1,7 @@
 create or replace package reporters is
 
+  gc_support_line constant varchar2(200) := 'Using utPLSQL at work? Get support and help keep it maintained: https://utplsql.org/support';
+
   --%suite
   --%suitepath(utplsql.test_user)
 

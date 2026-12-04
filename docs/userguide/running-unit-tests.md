@@ -226,6 +226,7 @@ Outputs of multiple reporters can be consumed in parallel. This allows for live 
 - controlling client character set for HTML and XML reports
 - controlling rollback behavior of test-run
 - controlling random order of test execution
+- switching off the support line
 
 Running with multiple reporters.
 
@@ -578,6 +579,22 @@ end;
 
 **Note:**
 >This option is not available when running tests using `ut.run` as a table function.
+
+## Switching off the support line
+
+Some of the reporters include a short line about [utPLSQL support and sponsorship](reporters.md#support-line).
+To leave it out, set `a_support_info` to `false` when calling `ut.run` procedures or `ut_runner.run`, or to `0` when calling `ut.run` functions.
+
+```sql linenums="1"
+set serveroutput on
+begin
+  ut.run('hr.test_apply_bonus', a_support_info => false);
+end;
+```
+
+```sql linenums="1"
+select * from table(ut.run('hr.test_apply_bonus', a_support_info => 0));
+```
 
 ## Reports character-set encoding
 

@@ -66,7 +66,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   function run(
@@ -84,7 +85,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   function run(
@@ -103,7 +105,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   function run(
@@ -122,7 +125,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   function run(
@@ -141,7 +145,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   function run(
@@ -160,7 +165,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info integer := 1
   ) return ut_varchar2_rows pipelined;
 
   procedure run(
@@ -179,7 +185,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   procedure run(
@@ -198,7 +205,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   procedure run(
@@ -218,7 +226,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   procedure run(
@@ -238,7 +247,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   procedure run(
@@ -258,7 +268,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   procedure run(
@@ -278,7 +289,8 @@ create or replace noneditionable package ut authid current_user as
     a_include_schema_expr varchar2 := null,
     a_include_object_expr varchar2 := null,
     a_exclude_schema_expr varchar2 := null,
-    a_exclude_object_expr varchar2 := null
+    a_exclude_object_expr varchar2 := null,
+    a_support_info boolean := true
   );
 
   /**

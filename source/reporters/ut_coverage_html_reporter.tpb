@@ -39,7 +39,8 @@ create or replace noneditionable type body ut_coverage_html_reporter is
             a_coverage_data => l_coverage_data,
             a_assets_path   => self.assets_path,
             a_project_name  => self.project_name,
-            a_charset       => a_run.client_character_set
+            a_charset       => a_run.client_character_set,
+            a_support_info  => a_run.get_support_info_flag()
         )
     );
   end;

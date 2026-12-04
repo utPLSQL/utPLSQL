@@ -23,25 +23,26 @@ defaults:
 jobs:
 
   build:
-    name: Build and test on ${{matrix.db_version_name}} DB
+    name: Build and test on ${{matrix.db.db_version_name}} DB
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      ORACLE_VERSION: ${{matrix.oracle-version}}
-      ORACLE_SID: ${{matrix.oracle-sid}}
-      CONNECTION_STR: ${{ format( '127.0.0.1:1521/{0}', matrix.oracle-sid ) }}
+      ORACLE_VERSION: ${{matrix.db.oracle-version}}
+      ORACLE_SID: ${{matrix.db.oracle-sid}}
+      CONNECTION_STR: ${{ format( '127.0.0.1:1521/{0}', matrix.db.oracle-sid ) }}
       ORACLE_PASSWORD: oracle
-      DOCKER_VOLUME: ${{matrix.docker-volume}}
+      DOCKER_VOLUME: ${{matrix.db.docker-volume}}
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        # The DB versions are values of a matrix key, not `include` entries, because `exclude` can't remove `include` entries.
+        db:
           - id: 1
             db_version_name: '19.20-ee'
             oracle-sid: 'UTPLSQL'
             oracle-version: "utplsqlv3/oracledb:19.20-utplsql"
-            check-coding-style: true
-            validate-utplsql-uninstall: true
+            run-sonar-scanner: true
           - id: 2
             db_version_name: '21XE'
             oracle-sid: 'XE'
@@ -51,19 +52,22 @@ jobs:
             oracle-sid: 'FREEPDB1'
             oracle-version: "gvenzl/oracle-free:23-slim-faststart"
             fips-enabled: true
-            run-sonar-scanner: true
+            check-coding-style: true
+            validate-utplsql-uninstall: true
+        exclude:
+          # Pull requests from forks can't access secrets, so they can't pull the private utplsqlv3 19.20-ee image.
+          - db:
+              id: ${{ github.event.pull_request.head.repo.fork == true && 1 || 0 }}
     services:
       html_checker:
         image: ghcr.io/validator/validator:latest
         options: >-
           -p 8888:8888
       oracle:
-        image: ${{matrix.oracle-version}}
+        image: ${{matrix.db.oracle-version}}
         env:
           ORACLE_PASSWORD: oracle
-        credentials:
-          username: ${{ secrets.DOCKER_USER }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+        credentials: ${{ secrets.DOCKER_USER && fromJSON( format( '{{"username":"{0}","password":"{1}"}}', secrets.DOCKER_USER, secrets.DOCKER_PASSWORD ) ) || fromJSON( '{}' ) }}
         volumes:
           - ${{github.workspace}}:/utPLSQL
         ports:
@@ -98,7 +102,7 @@ jobs:
 
       - name: Enable FIPS 140 on Oracle DB
         id: enable-fips
-        if: ${{ matrix.fips-enabled == true }}
+        if: ${{ matrix.db.fips-enabled == true }}
         run: |
           docker exec oracle bash -c "
             echo \"ALTER SYSTEM SET DBFIPS_140=TRUE SCOPE=SPFILE;
@@ -141,17 +145,17 @@ jobs:
         run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle  .github/scripts/install.sh
 
       - name: Check code style
-        if: ${{ matrix.check-style == true  }}
+        if: ${{ matrix.db.check-coding-style == true  }}
         id: check-coding-style
         run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle  "$SQLCLI" ${UT3_DEVELOP_SCHEMA}/${UT3_DEVELOP_SCHEMA_PASSWORD}@//${CONNECTION_STR} @/utPLSQL/development/utplsql_style_check.sql
 
       - name: Validate utPLSQL uninstall
-        if: ${{ matrix.validate-utplsql-uninstall == true  }}
+        if: ${{ matrix.db.validate-utplsql-uninstall == true  }}
         id: validate-uninstall
         run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle  .github/scripts/uninstall_validate_utplsql.sh
 
       - name: Reinstall utPLSQL
-        if: ${{ matrix.validate-utplsql-uninstall == true  }}
+        if: ${{ matrix.db.validate-utplsql-uninstall == true  }}
         id: reinstall-utplsql
         run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle  .github/scripts/install.sh
 
@@ -191,7 +195,7 @@ jobs:
         if: ${{ always() && steps.run-tests.outcome == 'failure'  }}
         uses: actions/upload-artifact@v4
         with:
-          name: my-artifact$-${{matrix.db_version_name}}
+          name: my-artifact$-${{matrix.db.db_version_name}}
           path: ${{github.workspace}}/database-diag
 #End Needed to diagnose occasional failures of DB on test runs
 
@@ -204,7 +208,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }} # not required for public repos
           files: ./cobertura.xml
-          flags: ${{matrix.db_version_name}}
+          flags: ${{matrix.db.db_version_name}}
           fail_ci_if_error: true # optional (default = false)
 
       - name: Publish unit test results
@@ -215,20 +219,54 @@ jobs:
 
       - name: SonarCloud Scan
         id: sonar
-        if: ${{ always() && matrix.run-sonar-scanner == true }}
+        if: ${{ always() && matrix.db.run-sonar-scanner == true && env.HAS_SONAR_TOKEN == 'true' }}
         uses: SonarSource/sonarqube-scan-action@master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # Needed to get PR information, if any
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: >
-            -Dsonar.buildString=${{ format( '{0}.{1}', env.UTPLSQL_BUILD_VERSION, matrix.id ) }}
+            -Dsonar.buildString=${{ format( '{0}.{1}', env.UTPLSQL_BUILD_VERSION, matrix.db.id ) }}
             -Dsonar.plsql.jdbc.url=${{ format( 'jdbc:oracle:thin:@//localhost:1521/{0}', env.ORACLE_SID ) }}
             -Dsonar.plsql.jdbc.driver.path=${{ format( '{0}/ojdbc8.jar', env.OJDBC_HOME ) }}
 
+  test-install:
+    name: Test installation methods on 23-free DB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CONNECTION_STR: 127.0.0.1:1521/FREEPDB1
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: oracle
+        volumes:
+          - ${{github.workspace}}:/utPLSQL
+        ports:
+          - 1521:1521
+        options: >-
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --name oracle
+          --health-cmd healthcheck.sh
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: c-py/action-dotenv-to-setenv@v5
+        with:
+          env-file: .github/variables/.env
+
+      - name: Update privileges on sources
+        run: chmod -R go+w ./source
+
+      - name: Install, verify and drop utPLSQL with each documented installation method
+        run: docker exec -w /utPLSQL ${DOCKER_ENV} oracle .github/scripts/test_install_strategies.sh
+
   publish:
     name: Deploy documentation
-    needs: [ build ]
+    needs: [ build, test-install ]
     concurrency: publish
     runs-on: ubuntu-latest
     timeout-minutes: 30

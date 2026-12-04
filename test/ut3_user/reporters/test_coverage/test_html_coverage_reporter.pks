@@ -6,6 +6,9 @@ create or replace package test_html_coverage_reporter is
   --%test(reports on a project file mapped to database object in extended profiler coverage)
   procedure report_on_file;
 
+  --%test(includes support link in the report footer)
+  procedure report_support_link;
+
   procedure setup_long_lines;
   procedure cleanup_long_lines;
 

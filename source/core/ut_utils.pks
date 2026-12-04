@@ -21,8 +21,11 @@ create or replace noneditionable package ut_utils authid definer is
    *
    */
 
-  gc_version                 constant varchar2(50) := 'v3.2.4.4629-develop';
-    
+  gc_version                 constant varchar2(50) := 'v3.2.4.4686-develop';
+
+  gc_support_url             constant varchar2(100) := 'https://utplsql.org/support';
+  gc_support_text            constant varchar2(200) := 'Using utPLSQL at work? Get support and help keep it maintained';
+
   subtype t_executable_type      is varchar2(30);
   gc_before_all                  constant t_executable_type := 'beforeall';
   gc_before_each                 constant t_executable_type := 'beforeeach';
@@ -31,6 +34,13 @@ create or replace noneditionable package ut_utils authid definer is
   gc_after_test                  constant t_executable_type := 'aftertest';
   gc_after_each                  constant t_executable_type := 'aftereach';
   gc_after_all                   constant t_executable_type := 'afterall';
+
+  /* Constants: self_type of suite items, as stored in ut_suite_cache */
+  subtype t_suite_item_self_type is varchar2(250);
+  gc_self_type_suite             constant t_suite_item_self_type := 'UT_SUITE';
+  gc_self_type_suite_context     constant t_suite_item_self_type := 'UT_SUITE_CONTEXT';
+  gc_self_type_logical_suite     constant t_suite_item_self_type := 'UT_LOGICAL_SUITE';
+  gc_self_type_test              constant t_suite_item_self_type := 'UT_TEST';
 
   /* Constants: Test Results */
   subtype t_test_result   is binary_integer range 0 .. 3;

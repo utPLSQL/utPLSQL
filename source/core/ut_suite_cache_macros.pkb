@@ -23,7 +23,7 @@ create or replace noneditionable package body ut_suite_cache_macros as
     --"procedure[n]" selects that row, and test_case_no tells which of its test cases to run
     --q'~ quoting, as the text contains ]'
     return q'~
-      select p.path_id, i.object_owner, i.path,
+      select p.path_id, i.id, i.object_owner, i.object_name, i.path,
              case
                when i.has_test_case_source = 'Y' and coalesce(p.procedure_name, p.suite_path) like '%]' then
                  to_number(regexp_substr(coalesce(p.procedure_name, p.suite_path), '\[([0-9]+)\]$', 1, 1, null, 1))
@@ -41,15 +41,14 @@ create or replace noneditionable package body ut_suite_cache_macros as
                    )
              )
           or ( instr(p.suite_path, '*') = 0
-               and ( i.path = p.suite_path or substr(i.path, 1, length(p.suite_path) + 1) in (p.suite_path || '.', p.suite_path || '[')
+               and ( i.path = p.suite_path
+                     or i.path like replace(p.suite_path, '_', '\_') || '.%' escape '\'
+                     or i.path like replace(p.suite_path, '_', '\_') || '[%' escape '\'
                      or ( i.has_test_case_source = 'Y' and i.path = regexp_replace(p.suite_path, '\[[0-9]+\]$') )
                    )
              )
           or ( instr(p.suite_path, '*') > 0
-               and regexp_like(
-                     i.path,
-                     '^' || replace(replace(replace(replace(replace(p.suite_path, '.', '\.'), '$', '\$'), '[', '\['), ']', '\]'), '*', '[[:alnum:]$#_]*')
-                   )
+               and regexp_like( i.path, '^' || replace(replace(replace(replace(replace(p.suite_path, '.', '\.'), '$', '\$'), '[', '\['), ']', '\]'), '*', '[[:alnum:]$#_]*') )
              )~';
   end;
 

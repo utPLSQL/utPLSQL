@@ -181,6 +181,26 @@ create or replace package test_ut_run is
 
   --%endcontext
 
+  --%context(support_info)
+
+  --%displayname(Support line)
+  --%beforeall(create_ut3_user_tests)
+  --%afterall(drop_ut3_user_tests)
+
+  --%test(ut.run() procedure prints support line by default)
+  procedure run_proc_prints_support_info;
+
+  --%test(ut.run() procedure omits support line when a_support_info is false)
+  procedure run_proc_omits_support_info;
+
+  --%test(ut.run() function prints support line by default)
+  procedure run_func_prints_support_info;
+
+  --%test(ut.run() function omits support line when a_support_info is 0)
+  procedure run_func_omits_support_info;
+
+  --%endcontext
+
   --%context(run with paths in several schemas)
 
     --%beforeall(create_ut3_user_tests, create_test_suite_in_ut3_user)
@@ -298,7 +318,15 @@ create or replace package test_ut_run is
     --%test(Runs the same tests as without tags when the tag expression is made of spaces and tabs)
     procedure blank_tags_run_all_tests;
 
+    --%test(Matches the tags of a test together with the tags of all suites and contexts above it, in its package and in packages above it)
+    --%beforetest(create_tag_inheritance_suites)
+    --%aftertest(drop_tag_inheritance_suites)
+    procedure tags_inherited_from_ancestors;
+
   --%endcontext
+
+  procedure create_tag_inheritance_suites;
+  procedure drop_tag_inheritance_suites;
 
   --%context(ut3_info context)
 

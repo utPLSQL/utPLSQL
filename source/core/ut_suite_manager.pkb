@@ -153,7 +153,7 @@ create or replace noneditionable package body ut_suite_manager is
       --the items one level below, collected before the parent (rows are sorted bottom up)
       l_items := case when a_prev_level > a_level then a_items_at_level(a_prev_level) else ut_suite_items() end;
       case a_rows( a_idx ).self_type
-        when 'UT_SUITE' then
+        when ut_utils.gc_self_type_suite then
           l_result :=
             ut_suite(
               self_type => a_rows( a_idx ).self_type,
@@ -167,7 +167,7 @@ create or replace noneditionable package body ut_suite_manager is
               before_all_list => sort_by_seq_no( a_rows( a_idx ).before_all_list), after_all_list => sort_by_seq_no(
                 a_rows( a_idx ).after_all_list), tags => a_rows(a_idx).tags
             );
-        when 'UT_SUITE_CONTEXT' then
+        when ut_utils.gc_self_type_suite_context then
           l_result :=
             ut_suite_context(
               self_type => a_rows( a_idx ).self_type,
@@ -181,7 +181,7 @@ create or replace noneditionable package body ut_suite_manager is
               before_all_list => sort_by_seq_no( a_rows( a_idx ).before_all_list), after_all_list => sort_by_seq_no(
                 a_rows( a_idx ).after_all_list), tags => a_rows(a_idx).tags
             );
-        when 'UT_LOGICAL_SUITE' then
+        when ut_utils.gc_self_type_logical_suite then
           l_result :=
             ut_logical_suite(
               self_type => a_rows( a_idx ).self_type,
@@ -193,7 +193,7 @@ create or replace noneditionable package body ut_suite_manager is
               results_count => ut_results_counter(), transaction_invalidators => ut_varchar2_list(),
               items => l_items, tags => null
             );
-        when 'UT_TEST' then
+        when ut_utils.gc_self_type_test then
           l_result :=
             ut_test(
               self_type => a_rows(a_idx).self_type,
@@ -300,7 +300,7 @@ create or replace noneditionable package body ut_suite_manager is
             from table(a_schema_paths) sp
         ),
         suite_items as (
-          select r.object_owner, r.object_name, r.name, r.path,
+          select r.id, r.object_owner, r.object_name, r.name, r.path,
                  case when r.item.call_source is not null then 'Y' end as has_test_case_source
             from table(a_suite_rows) r
         )
