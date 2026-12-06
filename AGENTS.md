@@ -1,60 +1,54 @@
 # Agent instructions
 
-## Project context
-
-This repository contains utPLSQL, a unit-testing framework for Oracle PL/SQL.
-Preserve compatibility with the Oracle versions and public APIs supported by
-the project.
+`CONTRIBUTING.md` holds everything a contributor needs: the project overview,
+coding standards, engineering principles, refactoring rules, the CBAC and SQL
+macro rules, the local environment, the self-testing model, how to run tests
+and apply changes, how to register new objects, and the architecture. Read it
+before making changes. This file adds only what applies to AI agents.
 
 ## Before making changes
 
-- Read `CONTRIBUTING.md` and follow its coding standards, engineering
-  principles, refactoring guidance, and testing requirements.
 - Inspect the relevant package specification, package body, and tests before
   editing.
 - Keep changes focused on the requested behavior.
 - Check whether the change touches CBAC, SQL macros, install order, or supported
-  Oracle versions. Follow the relevant guidance in `CONTRIBUTING.md`.
+  Oracle versions, and follow the matching sections of `CONTRIBUTING.md`.
+- Don't search, read or edit `utPLSQL_latest_release/`, `utPLSQL-cli/` or
+  `coverage.html_assets/`. They are downloaded or generated copies.
 
 ## PL/SQL changes
 
 - Treat package specifications and documented behavior as public interfaces.
+  Preserve compatibility with the Oracle versions and public APIs the project
+  supports.
 - Match the naming, formatting, and error-handling patterns in nearby code.
 - Add or update tests for behavior changes, following existing test patterns.
 - Do not introduce a new data representation or change public interfaces unless
   the task calls for it.
-
-## Performance work
-
-- Compare results using the same Oracle version, environment, and workload.
-- Report the measurements and conditions used. Do not present an unmeasured
-  performance improvement as established.
 
 ## Security and quality
 
 - For security-sensitive changes, consider input validation, dynamic SQL,
   schema and object name handling, and privilege boundaries. Follow the
   existing security patterns in the relevant code.
-- If you identify a possible security vulnerability, follow the repository's
-  private security-reporting process, if one is documented. Do not disclose it
-  in a public issue or pull request.
-- If the project's CI runs SonarQube or SonarCloud, report its result when
-  available. Do not introduce new Sonar requirements or claim a scan passed
-  unless it was run.
+- If you identify a possible security vulnerability, follow `SECURITY.md`. Do
+  not disclose it in a public issue or pull request.
+- CI runs a SonarCloud scan. Report its result when available. Do not introduce
+  new Sonar requirements or claim a scan passed unless it was run.
 
 ## Local environment and safety
 
-- Treat `development/env.sh` as local configuration. Do not commit it or expose
-  its credentials in output.
-- Treat the directory configured by `UTPLSQL_DIR` as a read-only upstream
-  reference for self-testing. Do not make feature changes there; make them
-  under `source/` and `test/`. `development/refresh_sources.sh` deletes and
-  recreates the configured directory.
-- Before running database tests, check that the local environment is configured
-  as described in `CONTRIBUTING.md`.
+- `development/env.sh` is the developer's local configuration. Do not change
+  it unless asked, commit it, or expose its credentials in output.
 - Do not remove or recreate the local database container without explicit
   authorization, because doing so deletes its contents.
-- Do not edit generated version strings in `source/`, `VERSION`, or `BUILD_NO`.
+- Run the scripts that drop users or objects (`development/install.sh`,
+  `cleanup.sh`, `refresh_ut3.sh`, the performance suite's `setup` and `drop`)
+  only after checking that `CONNECTION_STR` points at a disposable database.
+- You can't answer prompts: run SQL clients as shown in "Running SQL from a
+  script" in `CONTRIBUTING.md` (`-S -L`, heredoc ending in `exit`).
+- Start the full test run (`test/run_tests.sh`) in the background; it runs for
+  a long time.
 
 ## Verification
 
@@ -64,3 +58,4 @@ the project.
 - Report which relevant checks you ran and their results. If a check could not
   be run, say which one and why.
 - Do not claim a check passed unless it was actually run.
+- For performance work, report the measurements and the conditions used.
