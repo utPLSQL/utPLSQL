@@ -5,6 +5,45 @@ Releases are available on the [GitHub Releases page](https://github.com/utPLSQL/
 
 ---
 
+## [v3.2.4] - 2026-12-06
+
+## Highlights
+* Install utPLSQL without DBA rights, test all installation methods in CI by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1408
+* Remove compatibility for Oracle DB older than 19c by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1385
+* Faster test run start up - reading of suites from the cache by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1406
+
+## Enhancements
+* Fixed reporters descriptions and replaced dead links. by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1381
+* Introduction of Code Based Access Control (CBAC). by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1389
+* Replaced dbms_lock.sleep with dbms_session.sleep by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1386
+* Output buffer improvements. by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1387
+* Improved cursor compare logic. by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1388
+* Truncate long source lines in expectation caller info by @vasipallyn in https://github.com/utPLSQL/utPLSQL/pull/1398
+* Show correct expectation line text when source contains long lines by @monookenai in https://github.com/utPLSQL/utPLSQL/pull/1394
+
+## Documentation 
+* Show utPLSQL support line in human-readable reports by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1401
+* Documentation of the CREATE ANY CONTEXT privilege requirement by @vasipallyn in https://github.com/utPLSQL/utPLSQL/pull/1392
+* Documentation - rewrite coverage filtering section with clearer, consistent examples by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1384
+* Adding sponsorship page and updates to sponsorship sections. by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1382
+* Documentation: Add AI agent instructions for project contributions. by @mathewbutler in https://github.com/utPLSQL/utPLSQL/pull/1402
+* Documentation: Add security policy detailing instructions for vulnerability reporting. by @mathewbutler in https://github.com/utPLSQL/utPLSQL/pull/1403
+
+## Other improvements
+* Announce releases with the shared announce-release action by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1383
+* Skip version commit and docs deploy when nothing changed by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1380
+* Build pipeline allows PR builds from forked repos by @jgebal in https://github.com/utPLSQL/utPLSQL/pull/1399
+
+## New Contributors
+* @vasipallyn made their first contribution in https://github.com/utPLSQL/utPLSQL/pull/1392
+* @mathewbutler made their first contribution in https://github.com/utPLSQL/utPLSQL/pull/1402
+* @monookenai made their first contribution in https://github.com/utPLSQL/utPLSQL/pull/1394
+
+**Full Changelog**: https://github.com/utPLSQL/utPLSQL/compare/v.3.2.3...v3.2.4
+
+---
+
+
 ## [v.3.2.3] - 2026-07-10
 
 ## What's Changed
