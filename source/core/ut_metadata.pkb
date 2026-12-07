@@ -69,6 +69,53 @@ create or replace noneditionable package body ut_metadata as
       return false;
   end;
 
+  function get_package_parameters(
+    a_owner_name varchar2, a_package_name varchar2, a_procedure_name varchar2 := null
+  ) return tt_parameters is
+    l_result     tt_parameters;
+    l_procedures varchar2(200 char) := get_dba_view('dba_procedures');
+    l_arguments  varchar2(200 char) := get_dba_view('dba_arguments');
+  begin
+    -- the outer join keeps procedures without parameters, which have no entries in dba_arguments
+    execute immediate
+      'select /*+ no_parallel */ p.procedure_name, nvl(p.overload, ''0''), a.argument_name, a.defaulted,' ||
+      '       a.data_type, a.type_owner, a.type_name, a.type_subname' ||
+      '  from ' || l_procedures || ' p' ||
+      '  left join ' || l_arguments || ' a' ||
+      '    on a.owner = p.owner and a.package_name = p.object_name and a.object_name = p.procedure_name' ||
+      '   and nvl(a.overload, ''0'') = nvl(p.overload, ''0'') and a.data_level = 0 and a.argument_name is not null' ||
+      ' where p.owner = :a_owner_name and p.object_name = :a_package_name and p.procedure_name is not null' ||
+      '   and (:a_procedure_name is null or p.procedure_name = :a_procedure_name)' ||
+      ' order by p.procedure_name, p.overload, a.position'
+      bulk collect into l_result using a_owner_name, a_package_name, a_procedure_name, a_procedure_name;
+    return l_result;
+  end;
+
+  function get_function_return_type(
+    a_owner_name varchar2, a_package_name varchar2, a_function_name varchar2
+  ) return t_parameter is
+    l_result    t_parameter;
+    l_view_name varchar2(200 char) := get_dba_view('dba_arguments');
+  begin
+    -- the arguments of the function are read once: a correlated subquery on all_arguments takes about 90 ms per call
+    execute immediate
+      'select /*+ no_parallel */ r.object_name, nvl(r.overload, ''0''), null, null, r.data_type, r.type_owner, r.type_name, r.type_subname' ||
+      '  from (' ||
+      '         select a.object_name, a.overload, a.position, a.data_type, a.type_owner, a.type_name, a.type_subname,' ||
+      '                count(case when a.position > 0 and a.defaulted = ''N'' then 1 end) over (partition by a.overload) as required_arguments' ||
+      '           from ' || l_view_name || ' a' ||
+      '          where a.owner = :a_owner_name and a.package_name = :a_package_name and a.object_name = :a_function_name' ||
+      '            and a.data_level = 0' ||
+      '       ) r' ||
+      ' where r.position = 0 and r.required_arguments = 0' ||
+      ' order by r.overload fetch first 1 row only'
+      into l_result using a_owner_name, a_package_name, a_function_name;
+    return l_result;
+  exception
+    when no_data_found then
+      return l_result;
+  end;
+
   function get_source_definition_line(a_owner varchar2, a_object_name varchar2, a_line_no integer) return varchar2 is
     l_view_name varchar2(128) := get_source_view_name();
     l_line all_source.text%type;

@@ -21,7 +21,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
   */
 
   function get_schema_paths(a_paths in ut_varchar2_list) return ut_path_items is
-    c_package_path_regex constant varchar2(100) := '^([[:alnum:]$#_]+)(\.([[:alnum:]$#_\*]+))?(\.([[:alnum:]$#_\*]+))?$';
+    c_package_path_regex constant varchar2(100) := '^([[:alnum:]$#_]+)(\.([[:alnum:]$#_\*]+))?(\.([[:alnum:]$#_\*]+(\[[0-9]+\])?))?$';
     l_results            ut_path_items := ut_path_items();
     l_path_item          ut_path_item;
     i                    pls_integer;
@@ -70,7 +70,8 @@ create or replace noneditionable package body ut_suite_cache_manager is
       ),
       schema_items as (
         --only scalar columns: a table argument of a SQL macro cannot have collection columns (ORA-62558)
-        select /*+ no_parallel */ c.id, c.object_owner, c.object_name, c.name, c.path
+        select /*+ no_parallel */ c.id, c.object_owner, c.object_name, c.name, c.path,
+               case when c.item.call_source is not null then 'Y' end as has_test_case_source
           from &&ut3_owner..ut_suite_cache c
          where c.object_owner in (select upper(p.schema_name) from path_items p)
       )
@@ -172,6 +173,35 @@ create or replace noneditionable package body ut_suite_cache_manager is
     end loop;
   end;
 
+  function get_test_case_filters(
+    a_schema_paths ut_path_items
+  ) return ut_key_value_pairs is
+    l_results ut_key_value_pairs;
+  begin
+    with
+      path_items as (
+        select rownum as path_id, sp.schema_name, sp.object_name, sp.procedure_name, sp.suite_path
+          from table(a_schema_paths) sp
+      ),
+      schema_items as (
+        select /*+ no_parallel */ c.id, c.object_owner, c.object_name, c.name, c.path,
+               case when c.item.call_source is not null then 'Y' end as has_test_case_source
+          from &&ut3_owner..ut_suite_cache c
+         where c.object_owner in (select upper(p.schema_name) from path_items p)
+           and c.item.call_source is not null
+      )
+    --the selected test case numbers of the tests that no path selects as a whole
+    select /*+ no_parallel */ &&ut3_owner..ut_key_value_pair(f.object_owner || ':' || f.path, to_char(f.test_case_no))
+      bulk collect into l_results
+      from (
+        select distinct m.object_owner, m.path, m.test_case_no,
+               count(case when m.test_case_no is null then 1 end) over (partition by m.object_owner, m.path) as whole_test_paths
+          from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
+      ) f
+     where f.whole_test_paths = 0;
+    return l_results;
+  end;
+
   /*
     Returns suite items for the paths, sorted bottom up, so that reconstruct_from_cache in ut_suite_manager
     can build the suite hierarchy in a single pass. The statement:
@@ -185,7 +215,8 @@ create or replace noneditionable package body ut_suite_cache_manager is
     The path of the item above a row is the path of the row without its last element, so the paths above a row are generated
     by the recursive test_paths and suite_parents, and all joins on paths are equality joins.
     The tag expression is evaluated per test by ut_suite_tag_filter.is_matching, so the statement is static SQL.
-    Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs.
+    Without a_with_executables, the rows have no executables (before/after lists, test item), which only a run needs,
+    except the test item of tests with a --%testcasesource.
   */
   function select_suite_rows(
     a_schema_paths       ut_path_items,
@@ -301,7 +332,9 @@ create or replace noneditionable package body ut_suite_cache_manager is
                  c.line_no, c.parse_time, c.description, c.rollback_type, c.disabled_flag, c.disabled_reason,
                  null,
                  null, null, null, null, null, null,
-                 null, null, case when l_with_executables = 'Y' then c.item end
+                 null, null,
+                 --the test item of a test with a --%testcasesource, to list its test cases
+                 case when l_with_executables = 'Y' or c.item.call_source is not null then c.item end
                )
              else &&ut3_owner..ut_suite_cache_row(
                     null, &&ut3_owner..ut_utils.gc_self_type_logical_suite, o.path, o.object_owner, o.object_name, o.object_name,
@@ -344,29 +377,12 @@ create or replace noneditionable package body ut_suite_cache_manager is
     return select_suite_rows(a_schema_paths, a_skip_access_check, a_tags, a_random_seed, a_with_executables => true);
   end;
 
-  function get_suite_items_info(
-    a_suite_cache_items ut_suite_cache_rows
-  ) return ut_suite_items_info is
-    l_results      ut_suite_items_info;
-  begin
-    select /*+ no_parallel */ &&ut3_owner..ut_suite_item_info(
-             c.object_owner, c.object_name, c.name,
-             c.description, c.self_type, c.line_no,
-             c.path, c.disabled_flag, c.disabled_reason, c.tags
-             )
-      bulk collect into l_results
-      from table(a_suite_cache_items) c;
-      return l_results;
-  end;
-
   function get_suites_info(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
-  ) return ut_suite_items_info is
+  ) return ut_suite_cache_rows is
   begin
-    return get_suite_items_info(
-      select_suite_rows(a_schema_paths, a_skip_access_check, a_tags => null, a_random_seed => null, a_with_executables => false)
-    );
+    return select_suite_rows(a_schema_paths, a_skip_access_check, a_tags => null, a_random_seed => null, a_with_executables => false);
   end;
 
   function get_schema_parse_time(a_schema_name varchar2) return timestamp result_cache is
@@ -531,7 +547,7 @@ create or replace noneditionable package body ut_suite_cache_manager is
                  from &&ut3_owner..ut_suite_cache c
                 where c.object_owner = a_owner_name
                   and c.object_name = a_package_name
-                  and c.name = a_procedure_name
+                  and ( c.name = a_procedure_name or substr(c.name, 1, length(a_procedure_name) + 1) = a_procedure_name || '[' )
                );
     elsif a_package_name is not null then
       select /*+ no_parallel */ count( 1 ) into l_count from dual
