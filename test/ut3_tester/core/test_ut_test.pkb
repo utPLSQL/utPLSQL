@@ -723,5 +723,16 @@ create or replace package body test_ut_test is
   end;
 
 
+  procedure test_case_values_by_owner is
+  begin
+    ut3_develop.ut_test_case_values.set_json('SCHEMA_A', 'pkg.test[1]', '[1]');
+    ut3_develop.ut_test_case_values.set_json('SCHEMA_B', 'pkg.test[1]', '[2]');
+    ut.expect(ut3_develop.ut_test_case_values.get_json('schema_a', 'pkg.test[1]')).to_equal(to_clob('[1]'));
+    ut3_develop.ut_test_case_values.remove_json('SCHEMA_A', 'pkg.test[1]');
+    ut.expect(ut3_develop.ut_test_case_values.get_json('SCHEMA_A', 'pkg.test[1]')).to_be_null();
+    ut.expect(ut3_develop.ut_test_case_values.get_json('SCHEMA_B', 'pkg.test[1]')).to_equal(to_clob('[2]'));
+    ut3_develop.ut_test_case_values.remove_json('SCHEMA_B', 'pkg.test[1]');
+  end;
+
 end;
 /

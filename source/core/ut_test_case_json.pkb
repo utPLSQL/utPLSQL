@@ -97,7 +97,9 @@ create or replace noneditionable package body ut_test_case_json as
       );
   end;
 
-  function get_call(a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob) return varchar2 is
+  function get_call(
+    a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob, a_exception_handler varchar2 := null
+  ) return varchar2 is
     type tt_names is table of varchar2(30 char) index by varchar2(400 char);
     l_all_parameters ut_metadata.tt_parameters :=
       ut_metadata.get_package_parameters(upper(a_owner), upper(a_package), upper(a_procedure));
@@ -322,7 +324,10 @@ create or replace noneditionable package body ut_test_case_json as
       l_functions ||
       'begin' || chr(10) ||
       l_assignments ||
-      '  ' || a_call_name || case when l_arguments is not null then '(' || l_arguments || ')' end || ';' || chr(10) ||
+      '  begin' || chr(10) ||
+      '    ' || a_call_name || case when l_arguments is not null then '(' || l_arguments || ')' end || ';' || chr(10) ||
+      a_exception_handler ||
+      '  end;' || chr(10) ||
       'end;';
   end;
 

@@ -20,13 +20,14 @@ create or replace noneditionable package ut_test_case_values authid definer as
    * Holds the JSON text of the --%testcasesource test cases from the moment the suite is built
    * until each test case has run. The JSON text can't be an attribute of the suite item types, as it can be longer
    * than a varchar2 attribute.
+   * Keyed by owner and path, as tests of different schemas can have the same path.
    */
 
-  procedure set_json(a_test_path varchar2, a_json clob);
+  procedure set_json(a_owner varchar2, a_test_path varchar2, a_json clob);
 
-  function get_json(a_test_path varchar2) return clob;
+  function get_json(a_owner varchar2, a_test_path varchar2) return clob;
 
-  procedure remove_json(a_test_path varchar2);
+  procedure remove_json(a_owner varchar2, a_test_path varchar2);
 
 end;
 /

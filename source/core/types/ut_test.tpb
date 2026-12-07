@@ -45,7 +45,7 @@ create or replace noneditionable type body ut_test as
     self.results_count.set_counter_values(self.result);
     self.end_time := self.start_time;
     ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
-    ut_test_case_values.remove_json(self.path);
+    ut_test_case_values.remove_json(self.object_owner, self.path);
   end;
 
   overriding member function do_execute(self in out nocopy ut_test) return boolean is
@@ -99,7 +99,7 @@ create or replace noneditionable type body ut_test as
       self.calc_execution_result();
       self.end_time := current_timestamp;
       ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
-      ut_test_case_values.remove_json(self.path);
+      ut_test_case_values.remove_json(self.object_owner, self.path);
     end if;
     return l_no_errors;
   end;
@@ -131,7 +131,7 @@ create or replace noneditionable type body ut_test as
     self.calc_execution_result();
     self.end_time := self.start_time;
     ut_event_manager.trigger_event(ut_event_manager.gc_after_test, self);
-    ut_test_case_values.remove_json(self.path);
+    ut_test_case_values.remove_json(self.object_owner, self.path);
   end;
 
   overriding member function get_error_stack_traces(self ut_test) return ut_varchar2_list is
@@ -273,7 +273,7 @@ create or replace noneditionable type body ut_test as
       l_test.description := ut_test_case_json.get_test_case_description(self.description, l_json, l_names);
       l_test.item.call_source_row := i + 1;
       if a_keep_values then
-        ut_test_case_values.set_json(l_test.path, l_json);
+        ut_test_case_values.set_json(l_test.object_owner, l_test.path, l_json);
       end if;
       l_result.extend;
       l_result(l_result.last) := l_test;

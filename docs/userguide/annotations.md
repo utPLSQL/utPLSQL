@@ -443,7 +443,8 @@ Finished in .041927 seconds
 ```
 
 The whole annotation must fit in one line and end with the closing bracket; a comment after the annotation is not allowed.
-Using `--%testcase` on a procedure without `--%test`, or without arguments, gives a warning and the annotation is ignored.
+`--%testcase` on a procedure without `--%test`, and `--%testcase` without JSON (e.g. `--%testcase()`), give a warning and the annotation is ignored.
+Test cases of a procedure without parameters are errored tests, see below.
 
 Every `--%testcase` annotation is a test, also one with invalid arguments: it is listed by `ut_runner.get_suites_info`, counted and run,
 and errors with `ORA-20220` and a message that names the problem, while the other test cases run. A test case errors when
@@ -532,12 +533,12 @@ It gives the same test cases and descriptions as the `--%testcase` example above
   If it returns no test cases (an empty array or `null`), the suite gets a warning.
 - Each element is a test case, also an invalid one: an element that is no JSON array or object, or whose values don't fit the parameters,
   makes only that test case error, as described for `--%testcase`.
-- A disabled test doesn't call its function.
+- A disabled test, or a test in a disabled suite or context, doesn't call its function; it is reported once as disabled.
 - `--%testcasesource` can't be combined with `--%testcase` on the same procedure.
 - A single test case can be run by path, for example `ut.run('test_get_discount.discount_by_customer_type[2]')`:
   the function is called, and only its second test case runs. The number refers to the order in which the function returns
   the test cases, so it selects the same test case only as long as the function returns the same test cases in the same order.
-  A number beyond the test cases the function returns raises an error, like a test that doesn't exist. When the test is also selected as a whole
+  A number beyond the test cases the function returns (or `0`) raises an error, like a test that doesn't exist. When the test is also selected as a whole
   (e.g. by its package), all its test cases run.
 
 !!! note "Deterministic test cases"

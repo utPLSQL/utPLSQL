@@ -33,10 +33,14 @@ create or replace noneditionable package ut_test_case_json authid current_user a
   /**
    * Returns a PL/SQL block that calls the procedure with the values of a JSON test case, converted to the types of its parameters.
    * The block expects the JSON text as bind variable :ut_json.
+   * a_exception_handler (the exception section of the expected exceptions) handles the call of the procedure only,
+   * not the conversion of the values before it.
    * Raises ut_utils.gc_invalid_test_case_source when the test case can't be passed to the procedure, e.g. when it is no
    * JSON array or object, a parameter without default value gets no value, or the procedure has no parameters.
    */
-  function get_call(a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob) return varchar2;
+  function get_call(
+    a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob, a_exception_handler varchar2 := null
+  ) return varchar2;
 
 end;
 /

@@ -19,8 +19,8 @@ create or replace noneditionable package body ut_suite_cache_macros as
   function match_paths(a_items dbms_tf.table_t, a_paths dbms_tf.table_t) return varchar2 sql_macro is
   begin
     --names: "_" is not a wildcard, "*" is; suitepath patterns: ".", "$", "[" and "]" are literal, "*" matches part of a path element
-    --a test with a --%testcasesource has one row for all its test cases, which are known only when it runs:
-    --"procedure[n]" selects that row, and test_case_no tells which of its test cases to run
+    --a test with a --%testcasesource has one row for all its test cases, which are known only when the suite is built:
+    --"procedure[n]" (also with wildcards, e.g. "test_*[2]") selects that row, and test_case_no tells which of its test cases to run
     --q'~ quoting, as the text contains ]'
     return q'~
       select p.path_id, i.id, i.object_owner, i.object_name, i.path,
@@ -37,7 +37,8 @@ create or replace noneditionable package body ut_suite_cache_macros as
                and ( p.procedure_name is null or p.procedure_name = '*'
                      or i.name like replace(replace(upper(p.procedure_name), '_', '\_'), '*', '%') escape '\'
                      or i.name like replace(replace(upper(p.procedure_name), '_', '\_'), '*', '%') || '[%' escape '\'
-                     or ( i.has_test_case_source = 'Y' and i.name = regexp_replace(upper(p.procedure_name), '\[[0-9]+\]$') )
+                     or ( i.has_test_case_source = 'Y'
+                          and i.name like replace(replace(regexp_replace(upper(p.procedure_name), '\[[0-9]+\]$'), '_', '\_'), '*', '%') escape '\' )
                    )
              )
           or ( instr(p.suite_path, '*') = 0
@@ -49,6 +50,9 @@ create or replace noneditionable package body ut_suite_cache_macros as
              )
           or ( instr(p.suite_path, '*') > 0
                and regexp_like( i.path, '^' || replace(replace(replace(replace(replace(p.suite_path, '.', '\.'), '$', '\$'), '[', '\['), ']', '\]'), '*', '[[:alnum:]$#_]*') )
+             )
+          or ( instr(p.suite_path, '*') > 0 and i.has_test_case_source = 'Y' and p.suite_path like '%]'
+               and regexp_like( i.path, '^' || replace(replace(replace(regexp_replace(p.suite_path, '\[[0-9]+\]$'), '.', '\.'), '$', '\$'), '*', '[[:alnum:]$#_]*') || '$' )
              )~';
   end;
 

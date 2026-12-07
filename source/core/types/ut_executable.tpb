@@ -57,6 +57,7 @@ create or replace noneditionable type body ut_executable is
   return boolean is
     l_statement                   varchar2(32767);
     l_call                        varchar2(32767);
+    l_handler                     varchar2(32767);
     l_json                        clob;
     l_call_error                  varchar2(32767);
     l_parse_error                 varchar2(32767);
@@ -123,39 +124,8 @@ create or replace noneditionable type body ut_executable is
 
     l_completed_without_errors := is_defined();
     if l_completed_without_errors then
-      begin
-        if self.call_source is not null then
-          l_json := ut_test_case_values.get_json(a_item.path);
-          if l_json is null then
-            raise_application_error(
-              ut_utils.gc_invalid_test_case_source, 'The values of the test case are no longer available, e.g. as the session state was reset.'
-            );
-          end if;
-        elsif self.call_arguments is not null then
-          -- the arguments of a --%testcase are JSON
-          l_json := self.call_arguments;
-        end if;
-        if l_json is not null then
-          l_call := ut_test_case_json.get_call(
-            self.owner_name, self.object_name, self.procedure_name, self.form_name( a_skip_current_user_schema => true ), l_json
-          );
-        else
-          l_call := self.form_name( a_skip_current_user_schema => true ) || ';';
-        end if;
-      exception
-        when others then
-          -- JSON values that don't fit the parameters are an error of this test case, not of the run
-          l_call_error := dbms_utility.format_error_stack;
-          l_call := 'null;';
-      end;
-      l_statement :=
-      'declare' || chr(10) ||
-      '  l_error_stack                varchar2(32767);' || chr(10) ||
-      '  l_error_backtrace            varchar2(32767);' || chr(10) ||
-      '  l_ignored_exception_detected integer := 0;' || chr(10) ||
-      'begin' || chr(10) ||
-      '  begin' || chr(10) ||
-      '    ' || l_call || chr(10) ||
+      -- the expected exceptions (--%throws) are handled for the call of the procedure only
+      l_handler :=
       '  exception' || chr(10) ||
               case when a_ignored_exception_names is not empty then
       '    when ' || ut_utils.table_to_clob( a_ignored_exception_names, ' or ' ) || ' then ' || chr(10) ||
@@ -172,7 +142,51 @@ create or replace noneditionable type body ut_executable is
             else
       '      l_error_stack := dbms_utility.format_error_stack;' || chr(10) ||
       '      l_error_backtrace := dbms_utility.format_error_backtrace;'
-            end || chr(10) ||
+            end || chr(10);
+      begin
+        if self.call_source is not null then
+          l_json := ut_test_case_values.get_json(a_item.object_owner, a_item.path);
+          if l_json is null then
+            raise_application_error(
+              ut_utils.gc_invalid_test_case_source, 'The values of the test case are no longer available, e.g. as the session state was reset.'
+            );
+          end if;
+        elsif self.call_arguments is not null then
+          -- the arguments of a --%testcase are JSON
+          l_json := self.call_arguments;
+        end if;
+        if l_json is not null then
+          l_call := ut_test_case_json.get_call(
+            self.owner_name, self.object_name, self.procedure_name, self.form_name( a_skip_current_user_schema => true ), l_json,
+            l_handler
+          );
+        else
+          -- the call stays in line 7 of the block, which error backtraces show ("ORA-06512: at line 7")
+          l_call :=
+            'begin ' || self.form_name( a_skip_current_user_schema => true ) || ';' || chr(10) ||
+            l_handler ||
+            '  end;';
+        end if;
+      exception
+        when others then
+          -- JSON values that don't fit the parameters are an error of this test case, not of the run
+          l_call_error := dbms_utility.format_error_stack;
+          l_call := 'null;';
+      end;
+      l_statement :=
+      'declare' || chr(10) ||
+      '  l_error_stack                varchar2(32767);' || chr(10) ||
+      '  l_error_backtrace            varchar2(32767);' || chr(10) ||
+      '  l_ignored_exception_detected integer := 0;' || chr(10) ||
+      'begin' || chr(10) ||
+      '  begin' || chr(10) ||
+      '    ' || l_call || chr(10) ||
+      -- errors before the call, e.g. JSON values that can't be converted to the parameter types, are errors also when --%throws lists them
+      '  exception' || chr(10) ||
+      '    when others then' || chr(10) ||
+      '      l_error_stack := dbms_utility.format_error_stack;' || chr(10) ||
+      '      l_error_backtrace := dbms_utility.format_error_backtrace;' || chr(10) ||
+      '      l_ignored_exception_detected := -1;' || chr(10) ||
       '  end;' || chr(10) ||
       '  :a_error_stack := l_error_stack;' || chr(10) ||
       '  :a_error_backtrace := l_error_backtrace;' || chr(10) ||
@@ -217,7 +231,10 @@ create or replace noneditionable type body ut_executable is
       end;
       
       save_dbms_output;
-      self.error_stack := coalesce(l_call_error, self.error_stack);
+      if l_call_error is not null then
+        self.error_stack := l_call_error;
+        self.ignored_exception_detected := -1;
+      end if;
 
       l_completed_without_errors := (self.error_stack||self.error_backtrace) is null;
       if self.error_stack like '%ORA-04068%' or self.error_stack like '%ORA-04061%' then

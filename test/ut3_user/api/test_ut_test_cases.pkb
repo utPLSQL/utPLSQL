@@ -180,6 +180,12 @@ end;~';
   --%testcase([{"amount": "x", "half": 1}])
   procedure arguments_dont_fit(a_pair test_case_pair);
 
+  --%test(Conversion and throws {1})
+  --%throws(-1722, -3302, -6502)
+  --%testcase(["abc"])
+  --%testcase([1])
+  procedure conversion_throws(a_value number);
+
   --%test(Not JSON)
   --%testcase(1, 2)
   --%testcase([1, 2])
@@ -290,6 +296,10 @@ end;~';
   procedure arguments_dont_fit(a_pair test_case_pair) is
   begin
     ut3_develop.ut.expect(a_pair.amount).to_equal(1);
+  end;
+  procedure conversion_throws(a_value number) is
+  begin
+    raise value_error;
   end;
   procedure extras(a_amount number, a_half number) is
   begin
@@ -474,6 +484,16 @@ end;~';
 
   --%test(Plain)
   procedure plain;
+
+  --%context(Disabled context)
+  --%name(disabled_context)
+  --%disabled
+
+    --%test(In a disabled context)
+    --%testcasesource(get_empty)
+    procedure in_disabled_context(a_value number);
+
+  --%endcontext
 end;~';
     execute immediate q'~create or replace package body tc_json_source as
   g_set_up_done number := 0;
@@ -673,6 +693,10 @@ end;~';
     ut3_develop.ut.expect(a_amount).to_be_between(4, 10);
   end;
   procedure plain is
+  begin
+    null;
+  end;
+  procedure in_disabled_context(a_value number) is
   begin
     null;
   end;
@@ -1043,6 +1067,23 @@ end;~';
   procedure source_disabled is
   begin
     ut.expect(run_report('tc_json_source.disabled_source')).to_be_like('%1 tests, 0 failed, 0 errored, 1 disabled%');
+    -- get_empty returns no test cases: the test would be removed with a warning if its function were called
+    ut.expect(run_report('tc_json_source.in_disabled_context')).to_be_like(
+      '%1 tests, 0 failed, 0 errored, 1 disabled, 0 warning(s)%'
+    );
+  end;
+
+  procedure testcase_conversion_throws is
+  begin
+    ut.expect(run_report('tc_inline.conversion_throws')).to_be_like(
+      '%conversion_throws[1]%ORA-01722%2 tests, 0 failed, 1 errored%'
+    );
+  end;
+
+  procedure source_case_number_zero is
+    l_results ut3_develop.ut_varchar2_list;
+  begin
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_json_source.from_table[0]'));
   end;
 
   procedure testcase_json_more_types is
@@ -1127,6 +1168,9 @@ end;~';
     ut.expect(
       run_report(ut3_develop.ut_varchar2_list('tc_json_source.from_table[1]', 'tc_json_source'))
     ).to_be_like('%Half of 3 from table is 2 [%Half of 4 from table is 2 [%Half of 10 from table is 5 [%');
+    -- with wildcards
+    ut.expect(run_report('tc_json_source.from_tab*[2]')).to_be_like('%Half of 4 from table is 2 [%1 tests, 0 failed, 0 errored%');
+    ut.expect(run_report(':tc_json_sour*.from_table[2]')).to_be_like('%Half of 4 from table is 2 [%1 tests, 0 failed, 0 errored%');
   end;
 
   procedure source_case_number_too_high is
@@ -1167,7 +1211,9 @@ end;~';
       -- a function that fails: the test that errors when it runs
       select 'FAILING_FUNCTION', 'Failing function', 'UT_TEST', 'tc_json_source.failing_function' from dual union all
       -- a disabled test doesn't call its function
-      select 'DISABLED_SOURCE', 'Disabled', 'UT_TEST', 'tc_json_source.disabled_source' from dual;
+      select 'DISABLED_SOURCE', 'Disabled', 'UT_TEST', 'tc_json_source.disabled_source' from dual union all
+      -- nor does a test in a disabled context
+      select 'IN_DISABLED_CONTEXT', 'In a disabled context', 'UT_TEST', 'tc_json_source.disabled_context.in_disabled_context' from dual;
     open l_actual for
       select item_name, item_description, item_type, path
         from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_INLINE'))
@@ -1175,7 +1221,7 @@ end;~';
        union all
       select item_name, item_description, item_type, path
         from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_JSON_SOURCE'))
-       where regexp_like(item_name, '^(FROM_TABLE|FAILING_FUNCTION|DISABLED_SOURCE|EMPTY_ARRAY)(\[|$)');
+       where regexp_like(item_name, '^(FROM_TABLE|FAILING_FUNCTION|DISABLED_SOURCE|EMPTY_ARRAY|IN_DISABLED_CONTEXT)(\[|$)');
     ut.expect(l_actual).to_equal(l_expected).unordered();
 
     open l_expected for

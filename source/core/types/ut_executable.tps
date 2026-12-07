@@ -24,6 +24,10 @@ create or replace noneditionable type ut_executable under ut_event_item(
   procedure_name             varchar2(250 char),
   error_backtrace            varchar2(4000),
   error_stack                varchar2(4000),
+  /**
+  * 1 when the call raised an exception listed in --%throws,
+  * -1 when an error occurred before the call (e.g. test case values that can't be converted), which --%throws doesn't cover
+  */
   ignored_exception_detected integer,
   serveroutput               clob,
   /**

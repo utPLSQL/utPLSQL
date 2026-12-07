@@ -78,6 +78,9 @@ create or replace package test_ut_test_cases is
     --%test(Reports test cases whose arguments don't fit the parameters as errored and runs the others)
     procedure testcase_arguments_dont_fit;
 
+    --%test(Reports a value that can't be converted as errored, also when --%throws lists its error)
+    procedure testcase_conversion_throws;
+
     --%test(Converts JSON values to BINARY_DOUBLE, NVARCHAR2, intervals, RAW and CLOB)
     procedure testcase_json_more_types;
 
@@ -112,7 +115,7 @@ create or replace package test_ut_test_cases is
     --%test(Reports the test as errored when the function doesn't exist, fails or returns another type than json_array_t)
     procedure source_function_errors;
 
-    --%test(Doesn't call the function of a disabled test)
+    --%test(Doesn't call the function of a disabled test or of a test in a disabled context)
     procedure source_disabled;
 
     --%test(Reports JSON values that don't fit the parameters as errors of their test case)
@@ -133,12 +136,16 @@ create or replace package test_ut_test_cases is
     --%test(Uses one source for tests with different parameters)
     procedure source_shared;
 
-    --%test(Runs single test cases given by path, and all when the test is also given as a whole)
+    --%test(Runs single test cases given by path, also with wildcards, and all when the test is also given as a whole)
     procedure source_single_case_by_path;
 
     --%test(Raises an error for a test case number beyond the test cases the function returned)
     --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
     procedure source_case_number_too_high;
+
+    --%test(Raises an error for test case number 0)
+    --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
+    procedure source_case_number_zero;
 
     --%test(Raises an error for a test case number of a test without test cases)
     --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)

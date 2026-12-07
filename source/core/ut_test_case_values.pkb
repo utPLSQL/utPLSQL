@@ -19,19 +19,25 @@ create or replace noneditionable package body ut_test_case_values as
   type tt_json is table of clob index by varchar2(4000 char);
   g_json tt_json;
 
-  procedure set_json(a_test_path varchar2, a_json clob) is
+  function get_key(a_owner varchar2, a_test_path varchar2) return varchar2 is
   begin
-    g_json(a_test_path) := a_json;
+    return upper(a_owner) || ':' || a_test_path;
   end;
 
-  function get_json(a_test_path varchar2) return clob is
+  procedure set_json(a_owner varchar2, a_test_path varchar2, a_json clob) is
   begin
-    return case when g_json.exists(a_test_path) then g_json(a_test_path) end;
+    g_json(get_key(a_owner, a_test_path)) := a_json;
   end;
 
-  procedure remove_json(a_test_path varchar2) is
+  function get_json(a_owner varchar2, a_test_path varchar2) return clob is
+    l_key varchar2(4000 char) := get_key(a_owner, a_test_path);
   begin
-    g_json.delete(a_test_path);
+    return case when g_json.exists(l_key) then g_json(l_key) end;
+  end;
+
+  procedure remove_json(a_owner varchar2, a_test_path varchar2) is
+  begin
+    g_json.delete(get_key(a_owner, a_test_path));
   end;
 
 end;

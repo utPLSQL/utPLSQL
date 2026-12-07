@@ -526,7 +526,9 @@ create or replace noneditionable package body ut_suite_manager is
   begin
     for i in 1 .. a_suite.items.count loop
       if a_suite.items(i) is of (ut_logical_suite) then
-        if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i))) then
+        -- a disabled suite is skipped as a whole, so the functions of its tests aren't called
+        if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i)))
+          and not a_suite.items(i).get_disabled_flag() then
           l_suite := treat(a_suite.items(i) as ut_logical_suite);
           add_source_test_cases(l_suite, a_filters, a_source_test_suites);
           a_suite.items(i) := l_suite;
@@ -556,7 +558,7 @@ create or replace noneditionable package body ut_suite_manager is
           end if;
           l_selected := get_selected_test_cases(a_filters, l_test);
           for j in 1 .. l_selected.count loop
-            if l_selected(j) > l_cases.count then
+            if l_selected(j) not between 1 and l_cases.count then
               raise_application_error(
                 ut_utils.gc_suite_package_not_found,
                 'Suite test ' || upper(l_test.object_owner) || '.' || lower(l_test.object_name) || '.' || lower(l_test.name)
@@ -568,7 +570,7 @@ create or replace noneditionable package body ut_suite_manager is
             if l_selected.count = 0 or j member of l_selected then
               add_item(l_cases(j));
             else
-              ut_test_case_values.remove_json(l_cases(j).path);
+              ut_test_case_values.remove_json(l_cases(j).object_owner, l_cases(j).path);
             end if;
           end loop;
         end if;
@@ -668,7 +670,8 @@ create or replace noneditionable package body ut_suite_manager is
       l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
       for i in 1 .. a_suites.count loop
         if a_suites(i) is of (ut_logical_suite)
-          and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i))) then
+          and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
+          and not a_suites(i).get_disabled_flag() then
           l_suite := treat(a_suites(i) as ut_logical_suite);
           add_source_test_cases(l_suite, l_filters, l_source_test_suites);
           a_suites(i) := l_suite;
@@ -690,6 +693,23 @@ create or replace noneditionable package body ut_suite_manager is
     l_test               ut_test;
     l_cases              ut_suite_items;
     l_selected           ut_integer_list;
+    type t_keys is table of boolean index by varchar2(4000);
+    -- keys (owner:path) of the disabled suites and contexts among the rows
+    l_disabled_suites    t_keys;
+
+    -- a test in a disabled suite doesn't call its function, as in a run
+    function in_disabled_suite(a_row ut_suite_cache_row) return boolean is
+      l_path varchar2(4000) := a_row.path;
+    begin
+      loop
+        l_path := substr(l_path, 1, instr(l_path, '.', -1) - 1);
+        exit when l_path is null;
+        if l_disabled_suites.exists(a_row.object_owner || ':' || l_path) then
+          return true;
+        end if;
+      end loop;
+      return false;
+    end;
 
     procedure add_info(a_row ut_suite_cache_row, a_name varchar2, a_description varchar2, a_path varchar2) is
     begin
@@ -703,8 +723,13 @@ create or replace noneditionable package body ut_suite_manager is
     l_rows := ut_suite_cache_manager.get_suites_info(l_schema_paths, can_skip_access_check(l_schema_paths));
     l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
     for i in 1 .. l_rows.count loop
+      if l_rows(i).disabled_flag = 1 then
+        l_disabled_suites(l_rows(i).object_owner || ':' || l_rows(i).path) := true;
+      end if;
+    end loop;
+    for i in 1 .. l_rows.count loop
       l_cases := null;
-      if l_rows(i).item is not null and l_rows(i).disabled_flag = 0 then
+      if l_rows(i).item is not null and l_rows(i).disabled_flag = 0 and not in_disabled_suite(l_rows(i)) then
         -- the same test cases as a run, see add_source_test_cases
         l_test := ut_test(l_rows(i).object_owner, l_rows(i).object_name, l_rows(i).name, l_rows(i).line_no);
         l_test.path := l_rows(i).path;
