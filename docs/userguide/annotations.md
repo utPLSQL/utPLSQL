@@ -568,6 +568,12 @@ JSON values of `--%testcase` and `--%testcasesource` are converted to the data t
 - A value that can't be converted, for example `"abc"` for a `NUMBER`, a value that is no JSON object for an object type or no JSON array for a collection,
   or a JSON object for an object type with a missing or unknown attribute, makes that test case error; the other test cases run.
   So does a test case without value for a parameter that has no default value.
+  The error of a value that can't be converted names the value, the parameter and its type, followed by the Oracle error of the conversion, for example:
+  ```
+  ORA-20220: Invalid JSON test case: the value "abc" can't be passed to parameter A_ORDER_TOTAL of type NUMBER.
+  ...
+  ORA-01722: invalid number
+  ```
 - Other parameter types, such as `BLOB`, `XMLTYPE`, records and PL/SQL collections, can't be passed from JSON; such test cases error with `ORA-20220`.
 - JSON test cases can't be used with overloaded test procedures.
 - Keys and values are passed as data: they never become part of the code that calls the test procedure,

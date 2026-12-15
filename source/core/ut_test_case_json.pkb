@@ -119,11 +119,21 @@ create or replace noneditionable package body ut_test_case_json as
     l_converters     tt_names;
     c_error          constant varchar2(30 char) := to_char(ut_utils.gc_invalid_test_case_source);
 
+    function get_type_name(a_parameter ut_metadata.t_parameter) return varchar2 is
+    begin
+      return nvl(a_parameter.type_name || case when a_parameter.type_subname is not null then '.' || a_parameter.type_subname end, a_parameter.data_type);
+    end;
+
+    -- a string literal for the generated code: names from the data dictionary can contain quotes
+    function to_literal(a_text varchar2) return varchar2 is
+    begin
+      return '''' || replace(a_text, '''', '''''') || '''';
+    end;
+
     procedure raise_unsupported(a_parameter ut_metadata.t_parameter) is
     begin
       raise_invalid(
-        'parameter ' || a_parameter.parameter_name || ' has a data type that can''t be passed from JSON: '
-        || nvl(a_parameter.type_name || case when a_parameter.type_subname is not null then '.' || a_parameter.type_subname end, a_parameter.data_type)
+        'parameter ' || a_parameter.parameter_name || ' has a data type that can''t be passed from JSON: ' || get_type_name(a_parameter)
       );
     end;
 
@@ -178,6 +188,7 @@ create or replace noneditionable package body ut_test_case_json as
       l_declaration varchar2(400 char);
       l_returning   varchar2(400 char);
       l_value       varchar2(400 char);
+      l_body        varchar2(32767);
     begin
       if not l_converters.exists(l_key) then
         get_type(a_parameter, l_declaration, l_returning);
@@ -188,8 +199,8 @@ create or replace noneditionable package body ut_test_case_json as
         l_converters(l_key) := l_function;
         if l_declaration = 'boolean' then
           -- SQL has no BOOLEAN before Oracle 23, so it is read with the PL/SQL JSON API
-          l_functions := l_functions ||
-            '  function ' || l_function || '(a_value json_element_t) return boolean is' || chr(10) ||
+          l_body :=
+            '  function ' || l_function || '(a_value json_element_t, a_parameter varchar2) return boolean is' || chr(10) ||
             '  begin' || chr(10) ||
             '    if a_value is null or a_value.is_null then' || chr(10) ||
             '      return null;' || chr(10) ||
@@ -198,8 +209,7 @@ create or replace noneditionable package body ut_test_case_json as
             '    elsif a_value.is_false then' || chr(10) ||
             '      return false;' || chr(10) ||
             '    end if;' || chr(10) ||
-            '    raise_application_error(' || c_error || ', ''Invalid JSON test case: true or false expected instead of '' || a_value.to_string || ''.'');' || chr(10) ||
-            '  end;' || chr(10);
+            '    raise_application_error(' || c_error || ', ''true or false is expected.'');' || chr(10);
         else
           l_value := 'json_value(l_json, ''$[0]'' returning ' || l_returning || case when l_returning not like '% error on error%' then ' error on error' end || ')';
           l_value :=
@@ -211,8 +221,8 @@ create or replace noneditionable package body ut_test_case_json as
               when a_parameter.data_type = 'RAW' then 'hextoraw(' || l_value || ')'
               else l_value
             end;
-          l_functions := l_functions ||
-            '  function ' || l_function || '(a_value json_element_t) return ' || regexp_replace(l_declaration, '\([0-9]+\)') || ' is' || chr(10) ||
+          l_body :=
+            '  function ' || l_function || '(a_value json_element_t, a_parameter varchar2) return ' || regexp_replace(l_declaration, '\([0-9]+\)') || ' is' || chr(10) ||
             '    l_array  json_array_t := json_array_t();' || chr(10) ||
             '    l_json   clob;' || chr(10) ||
             '    l_result ' || l_declaration || ';' || chr(10) ||
@@ -224,22 +234,29 @@ create or replace noneditionable package body ut_test_case_json as
             case
               when a_parameter.data_type = 'OBJECT' then
                 '    if not a_value.is_object then' || chr(10) ||
-                '      raise_application_error(' || c_error || ', ''Invalid JSON test case: a JSON object expected instead of '' || a_value.to_string || ''.'');' || chr(10) ||
+                '      raise_application_error(' || c_error || ', ''A JSON object is expected.'');' || chr(10) ||
                 '    end if;' || chr(10)
               when a_parameter.data_type in ('TABLE', 'VARRAY') then
                 '    if not a_value.is_array then' || chr(10) ||
-                '      raise_application_error(' || c_error || ', ''Invalid JSON test case: a JSON array expected instead of '' || a_value.to_string || ''.'');' || chr(10) ||
+                '      raise_application_error(' || c_error || ', ''A JSON array is expected.'');' || chr(10) ||
                 '    end if;' || chr(10)
             end ||
             -- json_value reads from a JSON document, so the value is wrapped in an array
             '    l_array.append(a_value);' || chr(10) ||
             '    l_json := l_array.to_clob;' || chr(10) ||
             '    select ' || l_value || ' into l_result from dual;' || chr(10) ||
-            '    return l_result;' || chr(10) ||
-            '  end;' || chr(10);
+            '    return l_result;' || chr(10);
         end if;
+        -- the error names the parameter and the value; the error of the conversion stays on the error stack below it
+        l_functions := l_functions || l_body ||
+          '  exception' || chr(10) ||
+          '    when others then' || chr(10) ||
+          '      raise_application_error(' || c_error || ', ''Invalid JSON test case: the value ''' ||
+          ' || case when a_value.is_string then ''"'' || dbms_lob.substr(a_value.to_clob, 100) || ''"'' else dbms_lob.substr(a_value.to_clob, 100) end' ||
+          ' || '' can''''t be passed to parameter '' || a_parameter || '' of type '' || ' || to_literal(get_type_name(a_parameter)) || ' || ''.'', true);' || chr(10) ||
+          '  end;' || chr(10);
       end if;
-      return l_converters(l_key) || '(' || a_value || ')';
+      return l_converters(l_key) || '(' || a_value || ', ' || to_literal(a_parameter.parameter_name) || ')';
     end;
 
     procedure add_argument(a_parameter ut_metadata.t_parameter, a_accessor varchar2) is

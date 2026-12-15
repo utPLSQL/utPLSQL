@@ -925,7 +925,8 @@ end;~';
   begin
     ut.expect(run_report('tc_inline.booleans')).to_be_like(
       '%Flag true is yes [%Flag false is no [%Flag null is null [%Flag yes is error [%' ||
-      'booleans[4]%Invalid JSON test case: true or false expected instead of "yes".%' ||
+      'booleans[4]%ORA-20220: Invalid JSON test case: the value "yes" can''t be passed to parameter A_FLAG of type BOOLEAN.%' ||
+      'ORA-20220: true or false is expected.%' ||
       '4 tests, 0 failed, 1 errored%'
     );
   end;
@@ -933,8 +934,10 @@ end;~';
   procedure testcase_json_objects is
   begin
     ut.expect(run_report('tc_inline.objects')).to_be_like(
-      '%objects[4]%ORA-40601%objects[5]%ORA-40601%' ||
-      'objects[6]%Invalid JSON test case: a JSON array expected instead of 5.%6 tests, 0 failed, 3 errored%'
+      '%objects[4]%ORA-20220: Invalid JSON test case: the value {"amount":8} can''t be passed to parameter A_PAIR of type TEST_CASE_PAIR.%ORA-40601%' ||
+      'objects[5]%ORA-20220: Invalid JSON test case: the value {"amount":8,"halfx":4} can''t be passed to parameter A_PAIR%ORA-40601%' ||
+      'objects[6]%ORA-20220: Invalid JSON test case: the value 5 can''t be passed to parameter A_NUMBERS of type TEST_CASE_NUMBERS.%' ||
+      'ORA-20220: A JSON array is expected.%6 tests, 0 failed, 3 errored%'
     );
   end;
 
@@ -965,8 +968,9 @@ end;~';
   procedure testcase_arguments_dont_fit is
   begin
     ut.expect(run_report('tc_inline.arguments_dont_fit')).to_be_like(
-      '%arguments_dont_fit[2]%Invalid JSON test case: a JSON object expected instead of 1.%' ||
-      'arguments_dont_fit[3]%ORA-40603%3 tests, 0 failed, 2 errored%'
+      '%arguments_dont_fit[2]%Invalid JSON test case: the value 1 can''t be passed to parameter A_PAIR of type TEST_CASE_PAIR.%' ||
+      'ORA-20220: A JSON object is expected.%' ||
+      'arguments_dont_fit[3]%parameter A_PAIR of type TEST_CASE_PAIR.%ORA-40603%3 tests, 0 failed, 2 errored%'
     );
   end;
 
@@ -1129,7 +1133,7 @@ end;~';
   procedure source_json_values_dont_fit is
   begin
     ut.expect(run_report('tc_json_source.mismatching')).to_be_like(
-      '%mismatching[2]%ORA-01722%' ||
+      '%mismatching[2]%ORA-20220: Invalid JSON test case: the value "abc" can''t be passed to parameter A_NUMBER of type NUMBER.%ORA-01722%' ||
       'mismatching[4]%Invalid JSON test case: no value for parameter A_NUMBER, which has no default value.%' ||
       'mismatching[5]%Invalid JSON test case: parameter A_NUMBER is given twice.%' ||
       'mismatching[6]%' ||
@@ -1265,7 +1269,8 @@ end;~';
   procedure times_invalid_format is
   begin
     ut.expect(run_report('tc_times.other_format')).to_be_like(
-      '%other_format[1]%ORA-01%1 tests, 0 failed, 1 errored%'
+      '%other_format[1]%ORA-20220: Invalid JSON test case: the value "31.03.2026" can''t be passed to parameter A_DATE of type DATE.%ORA-01%' ||
+      '1 tests, 0 failed, 1 errored%'
     );
   end;
 
