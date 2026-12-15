@@ -136,9 +136,8 @@ create or replace noneditionable package ut_utils authid definer is
   gc_invalid_tag_expression constant pls_integer := -20219;
   pragma exception_init (ex_invalid_tag_expression, -20219);  
 
-  -- the query of a --%testcasesource annotation returns a column that can't be passed to the test
+  -- a test case of --%testcase or --%testcasesource can't be passed to the test procedure, see ut_test_case_json
   gc_invalid_test_case_source constant pls_integer := -20220;
-
   
   gc_max_storage_varchar2_len constant integer := 4000;
   gc_max_output_string_length constant integer := 4000;

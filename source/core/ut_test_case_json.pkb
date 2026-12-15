@@ -115,7 +115,8 @@ create or replace noneditionable package body ut_test_case_json as
     l_arguments      varchar2(32767);
     l_given          ut_varchar2_list := ut_varchar2_list();
     l_index          pls_integer;
-    -- each type is converted by one generated function
+    -- each type is converted by one function generated into the block, not by a function of this package:
+    -- the block runs as the user who runs the tests, who has no privileges on the internal packages of the framework
     l_converters     tt_names;
     c_error          constant varchar2(30 char) := to_char(ut_utils.gc_invalid_test_case_source);
 

@@ -194,7 +194,7 @@ create or replace package test_suite_builder is
       procedure testcase_without_test;
 
       --%test(Stores the --%testcasesource function in the test)
-      procedure testcasesource_stores_query;
+      procedure testcasesource_stores_function;
 
       --%test(Gives warning when --%testcasesource is used with --%testcase, without a function name or without --%test)
       procedure testcasesource_invalid_use;

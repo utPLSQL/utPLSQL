@@ -2034,7 +2034,7 @@ create or replace package body test_suite_builder is
     ut.expect(l_actual).not_to_be_like('%<UT_SUITE_ITEM>%');
   end;
 
-  procedure testcasesource_stores_query is
+  procedure testcasesource_stores_function is
     l_actual      clob;
     l_annotations ut3_develop.ut_annotations;
   begin

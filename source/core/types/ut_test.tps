@@ -47,8 +47,8 @@ create or replace noneditionable type ut_test force under ut_suite_item (
   */
   failed_expectations ut_expectation_results,
   /**
-  * Holds information about error stacktrace from parent execution (suite)
-  * Will get populated on exceptions in before-all calls
+  * Holds an error that makes the test error without running it:
+  * an exception in a before-all call of a parent suite, or the failure of the --%testcasesource function when the suite was built
   */
   parent_error_stack_trace varchar2(4000),
   /**
