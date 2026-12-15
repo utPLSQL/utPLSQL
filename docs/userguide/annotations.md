@@ -348,21 +348,24 @@ Use it when the same check needs to be done for several inputs, for example boun
 - Each `--%testcase` annotation becomes a separate test. It is reported, counted and run on its own, with its own `--%beforeeach`/`--%beforetest`/`--%aftertest`/`--%aftereach` calls and its own rollback.
 - The arguments are a JSON array or a JSON object: an array passes its values by position, an object passes its values to the parameters named like its keys (not case-sensitive).
   Parameters with default values can be omitted from an object, and at the end of an array.
-  Values beyond the parameters of an array and keys that are no parameter are not passed, but can be used in the description.
+  Values beyond the parameters of an array and keys that aren't parameters are not passed, but can be used in the description.
 - The values are converted to the data types of the parameters when the test case runs, see [JSON values](#json-values).
   Dates and times are strings in ISO 8601 format, independent of the NLS settings of the session, see [Dates and times](#dates-and-times).
 - JSON values are literals: they can't use `sysdate`, constants, function calls or object constructors.
   For such values, use [`--%testcasesource`](#testcasesource) with a function that builds the JSON.
 - The test cases of a procedure are named `<procedure>[1]`, `<procedure>[2]`, ... in the order of the annotations. Running the procedure by path, for example `ut.run('test_get_discount.discount_by_customer_type')`, runs all of its test cases; `ut.run('test_get_discount.discount_by_customer_type[2]')` runs only the second one.
+  An empty `--%testcase` (see below) keeps its number, so that the numbers of the test cases after it don't change when it is filled in.
 - `--%tags`, `--%throws`, `--%rollback`, `--%disabled` and `--%beforetest`/`--%aftertest` of the test procedure apply to every test case.
 
 The description of the `--%test` annotation can refer to the arguments of a test case:
 
 - `{1}`, `{2}`, ... is replaced with the first, second, ... value
 - `{<parameter name>}` is replaced with the value passed to that parameter, by key or by position
-- `{<key>}` of a JSON object is replaced with its value, also for a key that is no parameter
+- `{<key>}` of a JSON object is replaced with its value, also for a key that isn't a parameter
 - without any placeholder, or with a placeholder that refers to no value, the values are appended to the description in brackets,
   e.g. `Not existing {reference} (4, 2)`
+
+A name in a placeholder consists of letters, digits, `_`, `$` and `#`. A key with other characters, e.g. a space or `-`, can be referred to by position only.
 
 A `--%test` without description shows the name of the test case followed by the values, e.g. `half[2] (10, 5)`.
 Strings are shown without quotes, `null` as `null`. Values longer than 100 characters are shortened.
@@ -449,7 +452,7 @@ Test cases of a procedure without parameters are errored tests, see below.
 
 Every `--%testcase` annotation is a test, also one with invalid arguments: it is listed by `ut_runner.get_suites_info`, counted and run,
 and errors with `ORA-20220` and a message that names the problem, while the other test cases run. A test case errors when
-its arguments are no JSON array or object, a parameter without default value gets no value, a parameter is given twice
+its arguments aren't a JSON array or object, a parameter without default value gets no value, a parameter is given twice
 (keys that differ only in case), a value can't be converted to its parameter type, or the procedure has no parameters.
 A misconfigured test case never stops the run of the suite.
 Identical test cases are allowed; each of them runs.
@@ -464,6 +467,9 @@ each element is a test case, given as a JSON array or JSON object like the JSON 
 As values and keys beyond the parameters are not passed, one function can provide the test cases of several tests.
 
 The function is given by name: `discount_cases` for a function in the test package, `<package>.<function>` or `<owner>.<package>.<function>` for a function elsewhere.
+`<package>.<function>` names a package, or a private synonym of one, in the schema of the test package. For a package of another schema, give its owner, as public synonyms aren't resolved.
+The function must be part of a package: a standalone function can't be used.
+The names aren't case-sensitive and can't be quoted.
 
 ```sql linenums="1"
 create or replace package test_get_discount as
@@ -532,7 +538,7 @@ It gives the same test cases and descriptions as the `--%testcase` example above
   (JSON key, or for the values of a JSON array the name of the parameter they are passed to).
 - If the function fails, doesn't exist or returns another type than `json_array_t`, the test is reported as errored.
   If it returns no test cases (an empty array or `null`), the suite gets a warning.
-- Each element is a test case, also an invalid one: an element that is no JSON array or object, or whose values don't fit the parameters,
+- Each element is a test case, also an invalid one: an element that isn't a JSON array or object, or whose values don't fit the parameters,
   makes only that test case error, as described for `--%testcase`.
 - A disabled test, or a test in a disabled suite or context, doesn't call its function; it is reported once as disabled.
 - `--%testcasesource` can't be combined with `--%testcase` on the same procedure.
@@ -572,12 +578,12 @@ JSON values of `--%testcase` and `--%testcasesource` are converted to the data t
 | `BOOLEAN` | `true` or `false` |
 | `DATE`, `TIMESTAMP`, `TIMESTAMP WITH (LOCAL) TIME ZONE` | string in ISO 8601 format, see [Dates and times](#dates-and-times) |
 | `INTERVAL DAY TO SECOND`, `INTERVAL YEAR TO MONTH` | ISO 8601 duration or Oracle interval string, e.g. `"P1DT2H"` or `"1 02:00:00"` |
-| `RAW` | hexadecimal string, e.g. `"0AFF"` |
+| `RAW` | hexadecimal string, e.g. `"0AFF"`, of up to 2000 bytes (4000 hexadecimal digits) |
 | object type | JSON object with all attributes as keys, e.g. `{"sku": "A", "qty": 1, "unit_price": 100}` |
 | collection (nested table, varray) | JSON array, e.g. `[1, 2, 3]` |
 
 - `null` passes `NULL` for every type.
-- A value that can't be converted, for example `"abc"` for a `NUMBER`, a value that is no JSON object for an object type or no JSON array for a collection,
+- A value that can't be converted, for example `"abc"` for a `NUMBER`, a value that isn't a JSON object for an object type or a JSON array for a collection,
   or a JSON object for an object type with a missing or unknown attribute, makes that test case error; the other test cases run.
   So does a test case without value for a parameter that has no default value.
   The error of a value that can't be converted names the value, the parameter and its type, followed by the Oracle error of the conversion, for example:
