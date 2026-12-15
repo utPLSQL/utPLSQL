@@ -142,9 +142,13 @@ create or replace noneditionable package body ut_test_case_json as
     l_converters     tt_names;
     c_error          constant varchar2(30 char) := to_char(ut_utils.gc_invalid_test_case_source);
 
+    -- the type as declared in code: Oracle versions before 23 report PL/SQL types as e.g. PL/SQL BOOLEAN or PL/SQL PLS INTEGER
     function get_type_name(a_parameter ut_metadata.t_parameter) return varchar2 is
     begin
-      return nvl(a_parameter.type_name || case when a_parameter.type_subname is not null then '.' || a_parameter.type_subname end, a_parameter.data_type);
+      return nvl(
+        a_parameter.type_name || case when a_parameter.type_subname is not null then '.' || a_parameter.type_subname end,
+        case when a_parameter.data_type like 'PL/SQL %' then replace(substr(a_parameter.data_type, 8), ' ', '_') else a_parameter.data_type end
+      );
     end;
 
     -- a string literal for the generated code: names from the data dictionary can contain quotes
