@@ -581,6 +581,17 @@ create or replace noneditionable package body ut_suite_manager is
     a_suite.items := l_items;
   end;
 
+  procedure rollback_test_case_sources is
+    ex_savepoint_not_established exception;
+    pragma exception_init(ex_savepoint_not_established, -1086);
+  begin
+    rollback to savepoint ut_test_case_sources;
+  exception
+    when ex_savepoint_not_established then
+      -- a --%testcasesource function committed; what it committed can't be rolled back
+      null;
+  end;
+
   -----------------------------------------------
   -----------------------------------------------
   -------------  Public definitions -------------
@@ -668,15 +679,24 @@ create or replace noneditionable package body ut_suite_manager is
     );
     if l_source_test_suites.count > 0 then
       l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
-      for i in 1 .. a_suites.count loop
-        if a_suites(i) is of (ut_logical_suite)
-          and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
-          and not a_suites(i).get_disabled_flag() then
-          l_suite := treat(a_suites(i) as ut_logical_suite);
-          add_source_test_cases(l_suite, l_filters, l_source_test_suites);
-          a_suites(i) := l_suite;
-        end if;
-      end loop;
+      -- a --%testcasesource function must not change data, so that each run gets the same test cases (#1326)
+      savepoint ut_test_case_sources;
+      begin
+        for i in 1 .. a_suites.count loop
+          if a_suites(i) is of (ut_logical_suite)
+            and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
+            and not a_suites(i).get_disabled_flag() then
+            l_suite := treat(a_suites(i) as ut_logical_suite);
+            add_source_test_cases(l_suite, l_filters, l_source_test_suites);
+            a_suites(i) := l_suite;
+          end if;
+        end loop;
+      exception
+        when others then
+          rollback_test_case_sources();
+          raise;
+      end;
+      rollback_test_case_sources();
     end if;
 
     ut_event_manager.trigger_event('configure_execution_by_path - end');

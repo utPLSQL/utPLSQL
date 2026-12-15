@@ -482,6 +482,11 @@ end;~';
   --%testcasesource(tc_sources.get_cases)
   procedure shared_source(a_amount number);
 
+  --%test(Changes data)
+  --%testcasesource(get_changing_data)
+  procedure changing_data(a_value number);
+  function get_changing_data return json_array_t;
+
   --%test(Plain)
   procedure plain;
 
@@ -687,6 +692,17 @@ end;~';
   procedure no_parameters is
   begin
     null;
+  end;
+  procedure changing_data(a_value number) is
+    l_count integer;
+  begin
+    select count(*) into l_count from test_case_rows where a_amount = 99;
+    ut3_develop.ut.expect(l_count).to_equal(0);
+  end;
+  function get_changing_data return json_array_t is
+  begin
+    insert into test_case_rows values (99, 99);
+    return json_array_t('[[1]]');
   end;
   procedure shared_source(a_amount number) is
   begin
@@ -1150,6 +1166,15 @@ end;~';
     );
   end;
 
+  procedure source_changes_rolled_back is
+    l_count integer;
+  begin
+    ut.expect(run_report('tc_json_source.changing_data')).to_be_like('%1 tests, 0 failed, 0 errored%');
+    -- the table is created by the beforeall, so it is accessed with dynamic SQL
+    execute immediate 'select count(*) from test_case_rows where a_amount = 99' into l_count;
+    ut.expect(l_count).to_equal(0);
+  end;
+
   procedure source_shared is
   begin
     ut.expect(run_report('tc_json_source.shared_source')).to_be_like(
@@ -1214,6 +1239,8 @@ end;~';
       select 'FROM_TABLE[3]', 'Half of 10 from table is 5', 'UT_TEST', 'tc_json_source.from_table[3]' from dual union all
       -- a function that fails: the test that errors when it runs
       select 'FAILING_FUNCTION', 'Failing function', 'UT_TEST', 'tc_json_source.failing_function' from dual union all
+      -- a function that changes data fails inside the query of get_suites_info
+      select 'CHANGING_DATA', 'Changes data', 'UT_TEST', 'tc_json_source.changing_data' from dual union all
       -- a disabled test doesn't call its function
       select 'DISABLED_SOURCE', 'Disabled', 'UT_TEST', 'tc_json_source.disabled_source' from dual union all
       -- nor does a test in a disabled context
@@ -1225,7 +1252,7 @@ end;~';
        union all
       select item_name, item_description, item_type, path
         from table(ut3_develop.ut_runner.get_suites_info('UT3_USER', 'TC_JSON_SOURCE'))
-       where regexp_like(item_name, '^(FROM_TABLE|FAILING_FUNCTION|DISABLED_SOURCE|EMPTY_ARRAY|IN_DISABLED_CONTEXT)(\[|$)');
+       where regexp_like(item_name, '^(FROM_TABLE|FAILING_FUNCTION|CHANGING_DATA|DISABLED_SOURCE|EMPTY_ARRAY|IN_DISABLED_CONTEXT)(\[|$)');
     ut.expect(l_actual).to_equal(l_expected).unordered();
 
     open l_expected for

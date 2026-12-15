@@ -133,6 +133,9 @@ create or replace package test_ut_test_cases is
     --%test(Reports test cases of a procedure without parameters as errored)
     procedure source_without_parameters;
 
+    --%test(Rolls back the changes of the function before the run)
+    procedure source_changes_rolled_back;
+
     --%test(Uses one source for tests with different parameters)
     procedure source_shared;
 

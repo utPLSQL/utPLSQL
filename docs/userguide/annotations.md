@@ -548,6 +548,14 @@ It gives the same test cases and descriptions as the `--%testcase` example above
     and read test data that doesn't change between runs.
     The function should also have no side effects, as it is called in each run and by `ut_runner.get_suites_info`:
     don't change data in it, use `--%beforeall` for that.
+    A run rolls back the changes of the functions before it starts, unless a function commits.
+    `ut_runner.get_suites_info` calls the functions inside a query, where a change of data raises an error,
+    so it lists such a test once, as the test that errors.
+
+!!! warning "Who calls the function"
+    The function runs in the session of the user who runs the tests or calls `ut_runner.get_suites_info`, for example an IDE that lists the tests.
+    A function with invoker rights (`authid current_user`) runs with the privileges of that user.
+    Listing the tests of another schema with a privileged account calls the functions of that schema.
 
 #### JSON values
 
