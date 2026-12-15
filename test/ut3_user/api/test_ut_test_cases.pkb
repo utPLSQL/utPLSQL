@@ -771,6 +771,81 @@ end;~';
     null;
   end;
 end;~';
+
+    execute immediate q'~create or replace package tc_options as
+  --%suite(Options of the test procedure)
+  --%beforeeach(log_before_each)
+  --%aftereach(log_after_each)
+
+  g_log varchar2(4000);
+  procedure log_before_each;
+  procedure log_after_each;
+  procedure log_before_test;
+  procedure log_after_test;
+
+  --%test(Inline {1})
+  --%beforetest(log_before_test)
+  --%aftertest(log_after_test)
+  --%tags(inline_tag)
+  --%testcase([1])
+  --%testcase([2])
+  procedure inline(a_value number);
+
+  --%test(Source {1})
+  --%beforetest(log_before_test)
+  --%aftertest(log_after_test)
+  --%tags(source_tag)
+  --%testcasesource(get_cases)
+  procedure from_source(a_value number);
+  function get_cases return json_array_t;
+
+  --%test(Manual rollback {1})
+  --%rollback(manual)
+  --%testcase(["insert"])
+  --%testcase(["check"])
+  procedure manual_rollback(a_action varchar2);
+end;~';
+    execute immediate q'~create or replace package body tc_options as
+  procedure log_before_each is
+  begin
+    g_log := g_log || 'before each;';
+  end;
+  procedure log_after_each is
+  begin
+    g_log := g_log || 'after each;';
+  end;
+  procedure log_before_test is
+  begin
+    g_log := g_log || 'before test;';
+  end;
+  procedure log_after_test is
+  begin
+    g_log := g_log || 'after test;';
+  end;
+  procedure inline(a_value number) is
+  begin
+    g_log := g_log || 'inline ' || a_value || ';';
+  end;
+  procedure from_source(a_value number) is
+  begin
+    g_log := g_log || 'source ' || a_value || ';';
+  end;
+  function get_cases return json_array_t is
+  begin
+    return json_array_t('[[1], [2]]');
+  end;
+  procedure manual_rollback(a_action varchar2) is
+    l_count integer;
+  begin
+    if a_action = 'insert' then
+      insert into test_case_rows values (77, 77);
+    else
+      select count(*) into l_count from test_case_rows where a_amount = 77;
+      delete from test_case_rows where a_amount = 77;
+      ut3_develop.ut.expect(l_count, 'the row of the first test case').to_equal(1);
+    end if;
+  end;
+end;~';
   end;
 
   procedure drop_test_case_suites is
@@ -780,7 +855,7 @@ end;~';
       select object_name, object_type
         from user_objects
        where object_name in (
-               'TC_DISCOUNT_JSON', 'TC_DISCOUNT_SOURCE', 'TC_INLINE', 'TC_SOURCES', 'TC_JSON_SOURCE', 'TC_TIMES', 'GET_DISCOUNT'
+               'TC_DISCOUNT_JSON', 'TC_DISCOUNT_SOURCE', 'TC_INLINE', 'TC_SOURCES', 'TC_JSON_SOURCE', 'TC_TIMES', 'TC_OPTIONS', 'GET_DISCOUNT'
              )
          and object_type in ('PACKAGE', 'FUNCTION')
     ) loop
@@ -1265,6 +1340,54 @@ end;~';
   procedure source_no_description is
   begin
     ut.expect(run_report('tc_json_source.no_description')).to_be_like('%no_description[1] [%1 tests, 0 failed, 0 errored%');
+  end;
+
+  function get_options_log return varchar2 is
+    l_log varchar2(4000);
+  begin
+    -- the package is created by the beforeall, so it is accessed with dynamic SQL
+    execute immediate 'begin :l_log := tc_options.g_log; tc_options.g_log := null; end;' using out l_log;
+    return l_log;
+  end;
+
+  procedure options_hooks is
+  begin
+    ut.expect(run_report('tc_options.inline')).to_be_like('%2 tests, 0 failed, 0 errored%');
+    ut.expect(get_options_log()).to_equal(
+      'before each;before test;inline 1;after test;after each;before each;before test;inline 2;after test;after each;'
+    );
+    ut.expect(run_report('tc_options.from_source')).to_be_like('%2 tests, 0 failed, 0 errored%');
+    ut.expect(get_options_log()).to_equal(
+      'before each;before test;source 1;after test;after each;before each;before test;source 2;after test;after each;'
+    );
+  end;
+
+  procedure options_manual_rollback is
+  begin
+    ut.expect(run_report('tc_options.manual_rollback')).to_be_like('%2 tests, 0 failed, 0 errored%');
+  end;
+
+  procedure options_tags is
+    l_results ut3_develop.ut_varchar2_list;
+  begin
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_options', a_tags => 'inline_tag'));
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_results)).to_be_like('%Inline 1 [%Inline 2 [%2 tests, 0 failed, 0 errored%');
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_options', a_tags => 'source_tag'));
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_results)).to_be_like('%Source 1 [%Source 2 [%2 tests, 0 failed, 0 errored%');
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_options', a_tags => '!inline_tag&!source_tag'));
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_results)).to_be_like('%Manual rollback%2 tests, 0 failed, 0 errored%');
+    ut.expect(get_options_log()).to_be_not_null();
+  end;
+
+  procedure options_realtime_reporter is
+    l_results ut3_develop.ut_varchar2_list;
+  begin
+    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_options.from_source', ut3_develop.ut_realtime_reporter()));
+    -- the test cases are listed before the run starts
+    ut.expect(ut3_tester_helper.main_helper.table_to_clob(l_results)).to_be_like(
+      '%pre-run%<test id="tc_options.from_source[1]">%<test id="tc_options.from_source[2]">%pre-suite%'
+    );
+    ut.expect(get_options_log()).to_be_not_null();
   end;
 
   procedure runner_get_suites_info is

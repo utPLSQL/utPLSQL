@@ -161,6 +161,22 @@ create or replace package test_ut_test_cases is
 
   --%endcontext
 
+  --%context(options of the test procedure)
+
+    --%test(Runs the beforeeach, beforetest, aftertest and aftereach procedures for each test case)
+    procedure options_hooks;
+
+    --%test(Doesn't roll back between test cases with --%rollback(manual))
+    procedure options_manual_rollback;
+
+    --%test(Selects all test cases by the tags of the test)
+    procedure options_tags;
+
+    --%test(ut_realtime_reporter lists each test case of --%testcasesource before the run)
+    procedure options_realtime_reporter;
+
+  --%endcontext
+
   --%context(ut_runner)
 
     --%test(get_suites_info lists the test cases of --%testcase and --%testcasesource that a run executes)
