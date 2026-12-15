@@ -912,6 +912,39 @@ end;~';
     return ut3_tester_helper.main_helper.table_to_clob(l_results);
   end;
 
+  procedure create_tc_changing(a_parameter_type varchar2, a_json varchar2) is
+    pragma autonomous_transaction;
+  begin
+    execute immediate 'create or replace package tc_changing as
+  --%suite
+
+  --%test
+  --%testcase(' || a_json || ')
+  procedure t(a_value ' || a_parameter_type || ');
+end;';
+    execute immediate 'create or replace package body tc_changing as
+  procedure t(a_value ' || a_parameter_type || ') is
+  begin
+    null;
+  end;
+end;';
+  end;
+
+  procedure parameters_changed_between_runs is
+  begin
+    create_tc_changing('number', '[1]');
+    ut.expect(run_report('tc_changing')).to_be_like('%1 tests, 0 failed, 0 errored%');
+    -- "x" can't be converted to the number of the first version
+    create_tc_changing('varchar2', '["x"]');
+    ut.expect(run_report('tc_changing')).to_be_like('%1 tests, 0 failed, 0 errored%');
+  end;
+
+  procedure drop_tc_changing is
+    pragma autonomous_transaction;
+  begin
+    execute immediate 'drop package tc_changing';
+  end;
+
   -- the lines of the report that start with a_prefix, without execution times
   function report_lines(a_path varchar2, a_prefix varchar2, a_random_seed positive := null) return varchar2 is
     l_results ut3_develop.ut_varchar2_list;

@@ -25,6 +25,7 @@ create or replace noneditionable package body ut_runner is
   begin
     ut_event_manager.trigger_event(ut_event_manager.gc_finalize, a_run);
     ut_metadata.reset_source_definition_cache;
+    ut_test_case_json.reset_parameters_cache;
     ut_utils.read_cache_to_dbms_output();
     ut_coverage_helper.cleanup_tmp_table();
     ut_compound_data_helper.cleanup_diff();

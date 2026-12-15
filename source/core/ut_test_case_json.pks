@@ -42,5 +42,12 @@ create or replace noneditionable package ut_test_case_json authid current_user a
     a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob, a_exception_handler varchar2 := null
   ) return varchar2;
 
+  /**
+   * get_call reads the parameters of a procedure once and keeps them until this procedure is called at the end of a run,
+   * as reading them for each test case takes most of the time of get_call.
+   * So a change of the parameters is seen by the next run.
+   */
+  procedure reset_parameters_cache;
+
 end;
 /

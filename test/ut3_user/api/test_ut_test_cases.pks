@@ -158,6 +158,11 @@ create or replace package test_ut_test_cases is
     --%test(Runs the test cases in random order with a random test order seed)
     procedure source_random_order;
 
+    --%test(Passes the values to the parameters a test procedure has at the start of the run)
+    --%aftertest(drop_tc_changing)
+    procedure parameters_changed_between_runs;
+    procedure drop_tc_changing;
+
     --%test(Raises an error for a test case number of a test without test cases)
     --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
     procedure source_case_number_on_plain_test;

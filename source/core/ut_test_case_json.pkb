@@ -16,6 +16,24 @@ create or replace noneditionable package body ut_test_case_json as
   limitations under the License.
   */
 
+  type tt_parameters_cache is table of ut_metadata.tt_parameters index by varchar2(400 char);
+  -- the parameters of the test procedures, read once per procedure in a run
+  g_parameters tt_parameters_cache;
+
+  function get_parameters(a_owner varchar2, a_package varchar2, a_procedure varchar2) return ut_metadata.tt_parameters is
+    l_key varchar2(400 char) := upper(a_owner) || '.' || upper(a_package) || '.' || upper(a_procedure);
+  begin
+    if not g_parameters.exists(l_key) then
+      g_parameters(l_key) := ut_metadata.get_package_parameters(upper(a_owner), upper(a_package), upper(a_procedure));
+    end if;
+    return g_parameters(l_key);
+  end;
+
+  procedure reset_parameters_cache is
+  begin
+    g_parameters.delete;
+  end;
+
   procedure raise_invalid(a_message varchar2) is
   begin
     raise_application_error(ut_utils.gc_invalid_test_case_source, 'Invalid JSON test case: ' || a_message || '.');
@@ -101,8 +119,7 @@ create or replace noneditionable package body ut_test_case_json as
     a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob, a_exception_handler varchar2 := null
   ) return varchar2 is
     type tt_names is table of varchar2(30 char) index by varchar2(400 char);
-    l_all_parameters ut_metadata.tt_parameters :=
-      ut_metadata.get_package_parameters(upper(a_owner), upper(a_package), upper(a_procedure));
+    l_all_parameters ut_metadata.tt_parameters := get_parameters(a_owner, a_package, a_procedure);
     l_parameters     ut_metadata.tt_parameters := ut_metadata.tt_parameters();
     l_element        json_element_t;
     l_array          json_array_t;
