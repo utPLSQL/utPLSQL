@@ -188,7 +188,6 @@ create or replace noneditionable type body ut_test as
     l_package       varchar2(128 char);
     l_function      varchar2(128 char);
     l_function_call varchar2(1000 char);
-    l_return_type   ut_metadata.t_parameter;
     l_parameters    ut_metadata.tt_parameters;
     l_names         ut_varchar2_list := ut_varchar2_list();
     l_json          clob;
@@ -199,22 +198,22 @@ create or replace noneditionable type body ut_test as
     ex_call_not_compiled exception;
     pragma exception_init(ex_call_not_compiled, -6550);
 
-    procedure raise_invalid(a_message varchar2) is
+    procedure raise_invalid(a_call_source varchar2, a_message varchar2) is
     begin
       raise_application_error(
-        ut_utils.gc_invalid_test_case_source, 'The --%testcasesource function ' || self.item.call_source || ' ' || a_message || '.'
+        ut_utils.gc_invalid_test_case_source, 'The --%testcasesource function ' || a_call_source || ' ' || a_message || '.'
       );
     end;
 
     -- explains why the call of the function doesn't compile; reading the metadata is slow, so it is done only then
-    procedure raise_if_not_callable is
+    procedure raise_if_not_callable(a_call_source varchar2, a_owner varchar2, a_package varchar2, a_function varchar2) is
+      l_return_type ut_metadata.t_parameter := ut_metadata.get_function_return_type(a_owner, a_package, a_function);
     begin
-      l_return_type := ut_metadata.get_function_return_type(l_owner, l_package, l_function);
       if l_return_type.data_type is null then
-        raise_invalid('doesn''t exist or can''t be called without arguments');
+        raise_invalid(a_call_source, 'doesn''t exist or can''t be called without arguments');
       elsif not (l_return_type.data_type = 'OBJECT' and l_return_type.type_name = 'JSON_ARRAY_T') then
         -- json_array_t rather than text or a cursor, so that what the function returns is a JSON array (#1326)
-        raise_invalid('must return json_array_t, not ' || nvl(l_return_type.type_name, l_return_type.data_type));
+        raise_invalid(a_call_source, 'must return json_array_t, not ' || nvl(l_return_type.type_name, l_return_type.data_type));
       end if;
     end;
   begin
@@ -243,7 +242,7 @@ create or replace noneditionable type body ut_test as
         using out l_json;
     exception
       when ex_call_not_compiled then
-        raise_if_not_callable();
+        raise_if_not_callable(self.item.call_source, l_owner, l_package, l_function);
         raise;
     end;
     -- a function that returns null has no test cases

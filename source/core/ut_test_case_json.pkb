@@ -119,13 +119,18 @@ create or replace noneditionable package body ut_test_case_json as
     a_owner varchar2, a_package varchar2, a_procedure varchar2, a_call_name varchar2, a_json clob, a_exception_handler varchar2 := null
   ) return varchar2 is
     type tt_names is table of varchar2(30 char) index by varchar2(400 char);
+    -- a parameter that gets a value, and the code that reads the value from the JSON test case
+    type t_argument is record (parameter ut_metadata.t_parameter, accessor varchar2(100 char));
+    type tt_arguments is table of t_argument;
     l_all_parameters ut_metadata.tt_parameters := get_parameters(a_owner, a_package, a_procedure);
     l_parameters     ut_metadata.tt_parameters := ut_metadata.tt_parameters();
     l_element        json_element_t;
     l_array          json_array_t;
     l_keys           json_key_list;
     l_case_type      varchar2(30 char);
-    l_count          binary_integer := 0;
+    l_arguments_given tt_arguments := tt_arguments();
+    l_declaration    varchar2(400 char);
+    l_returning      varchar2(400 char);
     l_declarations   varchar2(32767);
     l_functions      varchar2(32767);
     l_assignments    varchar2(32767);
@@ -201,7 +206,13 @@ create or replace noneditionable package body ut_test_case_json as
     end;
 
     -- a call of the generated function that converts the JSON element a_value to the type of the parameter
-    function convert(a_parameter ut_metadata.t_parameter, a_value varchar2) return varchar2 is
+    -- the function is generated into a_functions once for each type, a_converters names it by type
+    function convert(
+      a_parameter  ut_metadata.t_parameter,
+      a_value      varchar2,
+      a_converters in out nocopy tt_names,
+      a_functions  in out nocopy varchar2
+    ) return varchar2 is
       l_key         varchar2(400 char) := a_parameter.data_type || '.' || a_parameter.type_owner || '.' || a_parameter.type_name;
       l_function    varchar2(30 char);
       l_declaration varchar2(400 char);
@@ -209,13 +220,13 @@ create or replace noneditionable package body ut_test_case_json as
       l_value       varchar2(400 char);
       l_body        varchar2(32767);
     begin
-      if not l_converters.exists(l_key) then
+      if not a_converters.exists(l_key) then
         get_type(a_parameter, l_declaration, l_returning);
         if l_declaration is null then
           raise_unsupported(a_parameter);
         end if;
-        l_function := 'ut_convert_' || (l_converters.count + 1);
-        l_converters(l_key) := l_function;
+        l_function := 'ut_convert_' || (a_converters.count + 1);
+        a_converters(l_key) := l_function;
         if l_declaration = 'boolean' then
           -- SQL has no BOOLEAN before Oracle 23, so it is read with the PL/SQL JSON API
           l_body :=
@@ -267,7 +278,7 @@ create or replace noneditionable package body ut_test_case_json as
             '    return l_result;' || chr(10);
         end if;
         -- the error names the parameter and the value; the error of the conversion stays on the error stack below it
-        l_functions := l_functions || l_body ||
+        a_functions := a_functions || l_body ||
           '  exception' || chr(10) ||
           '    when others then' || chr(10) ||
           '      raise_application_error(' || c_error || ', ''Invalid JSON test case: the value ''' ||
@@ -275,29 +286,16 @@ create or replace noneditionable package body ut_test_case_json as
           ' || '' can''''t be passed to parameter '' || a_parameter || '' of type '' || ' || to_literal(get_type_name(a_parameter)) || ' || ''.'', true);' || chr(10) ||
           '  end;' || chr(10);
       end if;
-      return l_converters(l_key) || '(' || a_value || ', ' || to_literal(a_parameter.parameter_name) || ')';
-    end;
-
-    procedure add_argument(a_parameter ut_metadata.t_parameter, a_accessor varchar2) is
-      l_variable    varchar2(30 char);
-      l_declaration varchar2(400 char);
-      l_returning   varchar2(400 char);
-    begin
-      l_count := l_count + 1;
-      l_variable := 'l_ut_arg_' || l_count;
-      get_type(a_parameter, l_declaration, l_returning);
-      l_assignments := l_assignments || '  ' || l_variable || ' := ' || convert(a_parameter, 'l_ut_case.get(' || a_accessor || ')') || ';' || chr(10);
-      l_declarations := l_declarations || '  ' || l_variable || ' ' || l_declaration || ';' || chr(10);
-      l_arguments := l_arguments || case when l_arguments is not null then ', ' end || '"' || a_parameter.parameter_name || '" => ' || l_variable;
+      return a_converters(l_key) || '(' || a_value || ', ' || to_literal(a_parameter.parameter_name) || ')';
     end;
 
     -- the parameter named like a key, not case-sensitive; null for a key that is no parameter
-    function find_parameter(a_key varchar2) return ut_metadata.t_parameter is
+    function find_parameter(a_parameters ut_metadata.tt_parameters, a_key varchar2) return ut_metadata.t_parameter is
       l_result ut_metadata.t_parameter;
     begin
-      for i in 1 .. l_parameters.count loop
-        if upper(l_parameters(i).parameter_name) = upper(a_key) then
-          l_result := l_parameters(i);
+      for i in 1 .. a_parameters.count loop
+        if upper(a_parameters(i).parameter_name) = upper(a_key) then
+          l_result := a_parameters(i);
         end if;
       end loop;
       return l_result;
@@ -326,7 +324,8 @@ create or replace noneditionable package body ut_test_case_json as
       l_case_type := 'json_array_t';
       l_array := treat(l_element as json_array_t);
       for i in 0 .. least(l_array.get_size, l_parameters.count) - 1 loop
-        add_argument(l_parameters(i + 1), to_char(i));
+        l_arguments_given.extend;
+        l_arguments_given(l_arguments_given.last) := t_argument(l_parameters(i + 1), to_char(i));
         l_given.extend;
         l_given(l_given.last) := upper(l_parameters(i + 1).parameter_name);
       end loop;
@@ -334,16 +333,25 @@ create or replace noneditionable package body ut_test_case_json as
       l_case_type := 'json_object_t';
       l_keys := treat(l_element as json_object_t).get_keys;
       for i in 1 .. l_keys.count loop
-        if find_parameter(l_keys(i)).parameter_name is not null then
+        if find_parameter(l_parameters, l_keys(i)).parameter_name is not null then
           if upper(l_keys(i)) member of l_given then
             raise_invalid('parameter ' || upper(l_keys(i)) || ' is given twice');
           end if;
           l_given.extend;
           l_given(l_given.last) := upper(l_keys(i));
-          add_argument(find_parameter(l_keys(i)), 'l_ut_keys(' || i || ')');
+          l_arguments_given.extend;
+          l_arguments_given(l_arguments_given.last) := t_argument(find_parameter(l_parameters, l_keys(i)), 'l_ut_keys(' || i || ')');
         end if;
       end loop;
     end if;
+    for i in 1 .. l_arguments_given.count loop
+      get_type(l_arguments_given(i).parameter, l_declaration, l_returning);
+      l_assignments := l_assignments || '  l_ut_arg_' || i || ' := '
+        || convert(l_arguments_given(i).parameter, 'l_ut_case.get(' || l_arguments_given(i).accessor || ')', l_converters, l_functions)
+        || ';' || chr(10);
+      l_declarations := l_declarations || '  l_ut_arg_' || i || ' ' || l_declaration || ';' || chr(10);
+      l_arguments := l_arguments || case when i > 1 then ', ' end || '"' || l_arguments_given(i).parameter.parameter_name || '" => l_ut_arg_' || i;
+    end loop;
     l_index := l_parameters.first;
     while l_index is not null loop
       if l_parameters(l_index).defaulted = 'N' and not upper(l_parameters(l_index).parameter_name) member of l_given then

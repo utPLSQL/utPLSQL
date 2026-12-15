@@ -246,13 +246,13 @@ create or replace noneditionable package body ut_utils is
     l_index      integer;
     l_unresolved boolean := false;
 
-    -- the value a placeholder refers to: by number, or by name
-    function find_value(a_name varchar2) return integer is
+    -- the index of the value a placeholder refers to: by number, or by name
+    function find_value(a_name varchar2, a_names ut_varchar2_list, a_value_count integer) return integer is
     begin
-      if regexp_like(a_name, '^[0-9]{1,9}$') and to_number(a_name) between 1 and l_values.count then
+      if regexp_like(a_name, '^[0-9]{1,9}$') and to_number(a_name) between 1 and a_value_count then
         return to_number(a_name);
       end if;
-      for i in 1 .. l_values.count loop
+      for i in 1 .. a_value_count loop
         if upper(a_names(i)) = upper(a_name) then
           return i;
         end if;
@@ -274,7 +274,7 @@ create or replace noneditionable package body ut_utils is
       l_start := regexp_instr(a_description, c_placeholder, l_position);
       exit when nvl(l_start, 0) = 0 or lengthb(l_result) > gc_max_storage_varchar2_len;
       l_name := regexp_substr(a_description, c_placeholder, l_position, 1, null, 1);
-      l_index := find_value(l_name);
+      l_index := find_value(l_name, a_names, l_values.count);
       l_unresolved := l_unresolved or l_index is null;
       l_result := l_result || substr(a_description, l_position, l_start - l_position)
         || case when l_index is not null then l_values(l_index) else '{' || l_name || '}' end;

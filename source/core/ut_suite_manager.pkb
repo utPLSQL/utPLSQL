@@ -561,10 +561,10 @@ create or replace noneditionable package body ut_suite_manager is
         and not a_item.get_disabled_flag();
     end;
 
-    procedure add_item(a_item ut_suite_item) is
+    procedure add_item(a_items in out nocopy ut_suite_items, a_item ut_suite_item) is
     begin
-      l_items.extend;
-      l_items(l_items.last) := a_item;
+      a_items.extend;
+      a_items(a_items.last) := a_item;
     end;
   begin
     for i in 1 .. a_suite.items.count loop
@@ -593,7 +593,7 @@ create or replace noneditionable package body ut_suite_manager is
         exception
           when others then
             l_test.parent_error_stack_trace := 'The --%testcasesource function failed.' || chr(10) || dbms_utility.format_error_stack;
-            add_item(l_test);
+            add_item(l_items, l_test);
         end;
         if l_cases is not null then
           a_test_case_counts(upper(l_test.object_owner) || ':' || lower(l_test.path)) := l_cases.count;
@@ -607,11 +607,11 @@ create or replace noneditionable package body ut_suite_manager is
             end if;
           end loop;
           for j in 1 .. l_selected.count loop
-            add_item(l_cases(l_selected(j)));
+            add_item(l_items, l_cases(l_selected(j)));
           end loop;
         end if;
       else
-        add_item(a_suite.items(i));
+        add_item(l_items, a_suite.items(i));
       end if;
     end loop;
     a_suite.items := l_items;
@@ -792,23 +792,25 @@ create or replace noneditionable package body ut_suite_manager is
     l_disabled_suites    t_keys;
 
     -- a test in a disabled suite doesn't call its function, as in a run
-    function in_disabled_suite(a_row ut_suite_cache_row) return boolean is
+    function in_disabled_suite(a_disabled_suites t_keys, a_row ut_suite_cache_row) return boolean is
       l_path varchar2(4000) := a_row.path;
     begin
       loop
         l_path := substr(l_path, 1, instr(l_path, '.', -1) - 1);
         exit when l_path is null;
-        if l_disabled_suites.exists(a_row.object_owner || ':' || l_path) then
+        if a_disabled_suites.exists(a_row.object_owner || ':' || l_path) then
           return true;
         end if;
       end loop;
       return false;
     end;
 
-    procedure add_info(a_row ut_suite_cache_row, a_name varchar2, a_description varchar2, a_path varchar2) is
+    procedure add_info(
+      a_suite_info in out nocopy ut_suite_items_info, a_row ut_suite_cache_row, a_name varchar2, a_description varchar2, a_path varchar2
+    ) is
     begin
-      l_all_suite_info.extend;
-      l_all_suite_info(l_all_suite_info.last) := ut_suite_item_info(
+      a_suite_info.extend;
+      a_suite_info(a_suite_info.last) := ut_suite_item_info(
         a_row.object_owner, a_row.object_name, a_name, a_description, a_row.self_type, a_row.line_no,
         a_path, a_row.disabled_flag, a_row.disabled_reason, a_row.tags
       );
@@ -823,7 +825,7 @@ create or replace noneditionable package body ut_suite_manager is
     end loop;
     for i in 1 .. l_rows.count loop
       l_cases := null;
-      if l_rows(i).item is not null and l_rows(i).disabled_flag = 0 and not in_disabled_suite(l_rows(i)) then
+      if l_rows(i).item is not null and l_rows(i).disabled_flag = 0 and not in_disabled_suite(l_disabled_suites, l_rows(i)) then
         -- the same test cases as a run, see add_source_test_cases
         l_test := ut_test(l_rows(i).object_owner, l_rows(i).object_name, l_rows(i).name, l_rows(i).line_no);
         l_test.path := l_rows(i).path;
@@ -838,14 +840,15 @@ create or replace noneditionable package body ut_suite_manager is
         end;
       end if;
       if l_cases is null then
-        add_info(l_rows(i), l_rows(i).name, l_rows(i).description, l_rows(i).path);
+        add_info(l_all_suite_info, l_rows(i), l_rows(i).name, l_rows(i).description, l_rows(i).path);
       else
         -- like for any path that selects nothing, a number beyond the test cases lists nothing
         l_selected := get_selected_test_cases(l_filters, l_test, l_cases.count, a_raise_not_existing => false);
         for j in 1 .. l_selected.count loop
           -- named like the test cases of --%testcase in the cache
           add_info(
-            l_rows(i), l_rows(i).name || '[' || l_selected(j) || ']', l_cases(l_selected(j)).description, l_cases(l_selected(j)).path
+            l_all_suite_info, l_rows(i), l_rows(i).name || '[' || l_selected(j) || ']',
+            l_cases(l_selected(j)).description, l_cases(l_selected(j)).path
           );
         end loop;
       end if;
