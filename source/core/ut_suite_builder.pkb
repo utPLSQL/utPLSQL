@@ -407,7 +407,8 @@ create or replace noneditionable package body ut_suite_builder is
         l_test.path := a_test.path || '[' || l_case_no || ']';
         l_test.item.call_arguments := l_arguments;
         l_test.description :=
-          ut_test_case_json.get_test_case_description(a_test.description, l_arguments, get_parameter_names(l_parameters));
+          -- the values are shown also for a test without description, so that the test cases differ
+          ut_test_case_json.get_test_case_description(nvl(a_test.description, l_test.name), l_arguments, get_parameter_names(l_parameters));
         a_suite_items.extend;
         a_suite_items(a_suite_items.last) := l_test;
       end if;

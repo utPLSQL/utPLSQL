@@ -221,6 +221,10 @@ end;~';
   --%testcase([1.5, "n\u00e4", "P1DT2H", "P1Y2M", "0AFF", "long text"])
   procedure more_types(a_double binary_double, a_national nvarchar2, a_ds interval day to second, a_ym interval year to month, a_raw raw, a_clob clob);
 
+  --%test
+  --%testcase([4, 2])
+  procedure no_description(a_amount number, a_half number);
+
   --%test(Integers {1})
   --%testcase([1, 2, 3, 4, 5])
   --%testcase(["-1", 0, 1, -5, 6])
@@ -330,6 +334,10 @@ end;~';
   procedure integers(a_pls pls_integer, a_natural natural, a_positive positive, a_simple simple_integer, a_binary binary_integer) is
   begin
     ut3_develop.ut.expect(a_pls + a_natural + a_positive + a_simple + a_binary).to_equal(case when a_pls = 1 then 15 else 1 end);
+  end;
+  procedure no_description(a_amount number, a_half number) is
+  begin
+    null;
   end;
   procedure more_types(a_double binary_double, a_national nvarchar2, a_ds interval day to second, a_ym interval year to month, a_raw raw, a_clob clob) is
   begin
@@ -1223,6 +1231,11 @@ end;~';
     ut.expect(l_differs, 'another order than without seed').to_be_true();
   end;
 
+  procedure testcase_no_description is
+  begin
+    ut.expect(run_report('tc_inline.no_description')).to_be_like('%no_description[1] (4, 2) [%1 tests, 0 failed, 0 errored%');
+  end;
+
   procedure testcase_json_more_types is
   begin
     ut.expect(run_report('tc_inline.more_types')).to_be_like('%1 tests, 0 failed, 0 errored%');
@@ -1339,7 +1352,7 @@ end;~';
 
   procedure source_no_description is
   begin
-    ut.expect(run_report('tc_json_source.no_description')).to_be_like('%no_description[1] [%1 tests, 0 failed, 0 errored%');
+    ut.expect(run_report('tc_json_source.no_description')).to_be_like('%no_description[1] (1) [%1 tests, 0 failed, 0 errored%');
   end;
 
   function get_options_log return varchar2 is

@@ -84,6 +84,9 @@ create or replace package test_ut_test_cases is
     --%test(Converts JSON values to BINARY_DOUBLE, NVARCHAR2, PLS_INTEGER and its subtypes, intervals, RAW and CLOB)
     procedure testcase_json_more_types;
 
+    --%test(Names a test case of a test without description by its procedure and values)
+    procedure testcase_no_description;
+
     --%test(Reports test cases of a procedure without parameters as errored)
     procedure testcase_without_parameters;
 
@@ -124,7 +127,7 @@ create or replace package test_ut_test_cases is
     --%test(Passes long strings and clobs)
     procedure source_json_long_values;
 
-    --%test(Names a test case of a test without description by its procedure)
+    --%test(Names a test case of a test without description by its procedure and values)
     procedure source_no_description;
 
     --%test(Reports JSON test cases of an overloaded procedure as errored)

@@ -364,6 +364,7 @@ The description of the `--%test` annotation can refer to the arguments of a test
 - without any placeholder, or with a placeholder that refers to no value, the values are appended to the description in brackets,
   e.g. `Not existing {reference} (4, 2)`
 
+A `--%test` without description shows the name of the test case followed by the values, e.g. `half[2] (10, 5)`.
 Strings are shown without quotes, `null` as `null`. Values longer than 100 characters are shortened.
 
 ```sql linenums="1"

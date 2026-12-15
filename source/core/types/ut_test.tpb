@@ -270,7 +270,8 @@ create or replace noneditionable type body ut_test as
       l_test := self;
       l_test.name := self.name || '[' || (i + 1) || ']';
       l_test.path := self.path || '[' || (i + 1) || ']';
-      l_test.description := ut_test_case_json.get_test_case_description(self.description, l_json, l_names);
+      -- the values are shown also for a test without description, so that the test cases differ
+      l_test.description := ut_test_case_json.get_test_case_description(nvl(self.description, l_test.name), l_json, l_names);
       l_test.item.call_source_row := i + 1;
       if a_keep_values then
         ut_test_case_values.set_json(l_test.object_owner, l_test.path, l_json);
