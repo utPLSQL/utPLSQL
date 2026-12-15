@@ -152,6 +152,12 @@ create or replace package test_ut_test_cases is
     --%test(Skips tests with fewer test cases that a wildcard path with a test case number selects)
     procedure source_case_number_by_wildcard;
 
+    --%test(Raises an error for a wildcard path with a test case number beyond the test cases of all tests it selects)
+    procedure source_case_number_by_wildcard_too_high;
+
+    --%test(Reports the tests with a failing or disabled function that a wildcard path with a test case number selects)
+    procedure source_case_number_by_wildcard_not_called;
+
     --%test(Raises invalid path format for test case number 0 and numbers with leading zeros)
     procedure case_number_format;
 

@@ -547,7 +547,8 @@ It gives the same test cases and descriptions as the `--%testcase` example above
   the test cases, so it selects the same test case only as long as the function returns the same test cases in the same order.
   A number beyond the test cases the function returns raises an error, like a test that doesn't exist.
   A path with wildcards, e.g. `ut.run('test_get_discount.discount_*[3]')`, selects the third test case of each test it matches
-  and skips the tests with fewer test cases. When the test is also selected as a whole (e.g. by its package), all its test cases run.
+  and skips the tests with fewer test cases. When none of the tests it matches has that many test cases, it raises an error as well.
+  When the test is also selected as a whole (e.g. by its package), all its test cases run.
 - With a random test order (`a_random_test_order` or `a_random_test_order_seed` of `ut.run`), the test cases of a test run in random order,
   at the place of the test in the suite.
 

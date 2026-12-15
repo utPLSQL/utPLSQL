@@ -1229,7 +1229,32 @@ end;';
   begin
     -- from_table has 3 test cases, the other from_* tests fewer
     ut.expect(run_report('tc_json_source.from_*[3]')).to_be_like('%Half of 10 from table is 5 [%1 tests, 0 failed, 0 errored%');
-    ut.expect(run_report('tc_json_source.from_*[9]')).to_be_like('%0 tests, 0 failed, 0 errored%');
+  end;
+
+  procedure source_case_number_by_wildcard_too_high is
+    c_suite_package_not_found constant integer := -20204; -- ut_utils.gc_suite_package_not_found
+    l_results ut3_develop.ut_varchar2_list;
+    l_paths   ut3_develop.ut_varchar2_list := ut3_develop.ut_varchar2_list(
+      'tc_json_source.from_*[9]', 'tc_json_source.from_table, tc_json_source.from_*[9]'
+    );
+  begin
+    for i in 1 .. l_paths.count loop
+      begin
+        select * bulk collect into l_results from table(ut3_develop.ut.run(l_paths(i)));
+        ut.fail('No error for ' || l_paths(i));
+      exception
+        when others then
+          ut.expect(sqlcode, l_paths(i)).to_equal(c_suite_package_not_found);
+          ut.expect(sqlerrm, l_paths(i)).to_be_like('%UT3_USER.tc_json_source.from\_*[9] does not exist%', '\');
+      end;
+    end loop;
+  end;
+
+  procedure source_case_number_by_wildcard_not_called is
+  begin
+    -- the test errors, as its function fails
+    ut.expect(run_report('tc_json_source.failing_*[9]')).to_be_like('%1 tests, 0 failed, 1 errored, 0 disabled%');
+    ut.expect(run_report('tc_json_source.disabled_*[9]')).to_be_like('%1 tests, 0 failed, 0 errored, 1 disabled%');
   end;
 
   procedure case_number_format is

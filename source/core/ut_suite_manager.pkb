@@ -22,6 +22,8 @@ create or replace noneditionable package body ut_suite_manager is
   type t_item_levels is table of ut_suite_items index by binary_integer;
   -- keys (owner:path) of the suites that have a test with a --%testcasesource below them, see get_source_test_suites
   type t_source_test_suites is table of boolean index by varchar2(4000);
+  -- the number of test cases (by key owner:path) that the --%testcasesource function of each test returned in a run
+  type t_test_case_counts is table of integer index by varchar2(4000);
   ------------------
 
   procedure validate_paths(a_paths in ut_varchar2_list) is
@@ -286,6 +288,17 @@ create or replace noneditionable package body ut_suite_manager is
     return true;
   end;
 
+  procedure raise_path_not_found(a_schema_name varchar2, a_object_name varchar2, a_procedure_name varchar2, a_suite_path varchar2) is
+  begin
+    if a_suite_path is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'No suite packages found for path '||a_schema_name||':'||a_suite_path|| '.');
+    elsif a_procedure_name is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'Suite test '||a_schema_name||'.'||a_object_name|| '.'||a_procedure_name||' does not exist');
+    elsif a_object_name is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'Suite package '||a_schema_name||'.'||a_object_name|| ' does not exist');
+    end if;
+  end;
+
   /*
     Raises ut_utils.gc_suite_package_not_found for the first path that selects none of the suite rows
     (as returned by ut_suite_cache_manager.get_suite_rows), with the same matching rule:
@@ -316,13 +329,7 @@ create or replace noneditionable package body ut_suite_manager is
              )
        order by p.path_id
     ) loop
-      if i.suite_path is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'No suite packages found for path '||i.schema_name||':'||i.suite_path|| '.');
-      elsif i.procedure_name is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'Suite test '||i.schema_name||'.'||i.object_name|| '.'||i.procedure_name||' does not exist');
-      elsif i.object_name is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'Suite package '||i.schema_name||'.'||i.object_name|| ' does not exist');
-      end if;
+      raise_path_not_found(i.schema_name, i.object_name, i.procedure_name, i.suite_path);
     end loop;
   end;
 
@@ -537,7 +544,8 @@ create or replace noneditionable package body ut_suite_manager is
     a_suite              in out nocopy ut_logical_suite,
     a_filters            ut_suite_cache_manager.tt_test_case_filters,
     a_source_test_suites t_source_test_suites,
-    a_random_seed        positive
+    a_random_seed        positive,
+    a_test_case_counts   in out nocopy t_test_case_counts
   ) is
     l_items             ut_suite_items := ut_suite_items();
     l_suite             ut_logical_suite;
@@ -565,7 +573,7 @@ create or replace noneditionable package body ut_suite_manager is
         if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i)))
           and not a_suite.items(i).get_disabled_flag() then
           l_suite := treat(a_suite.items(i) as ut_logical_suite);
-          add_source_test_cases(l_suite, a_filters, a_source_test_suites, a_random_seed);
+          add_source_test_cases(l_suite, a_filters, a_source_test_suites, a_random_seed, a_test_case_counts);
           a_suite.items(i) := l_suite;
         end if;
       elsif is_source_test(a_suite.items(i)) then
@@ -588,6 +596,7 @@ create or replace noneditionable package body ut_suite_manager is
             add_item(l_test);
         end;
         if l_cases is not null then
+          a_test_case_counts(upper(l_test.object_owner) || ':' || lower(l_test.path)) := l_cases.count;
           if l_cases.count = 0 then
             a_suite.put_warning('The --%testcasesource function returned no test cases.', l_test.name, l_test.line_no);
           end if;
@@ -606,6 +615,42 @@ create or replace noneditionable package body ut_suite_manager is
       end if;
     end loop;
     a_suite.items := l_items;
+  end;
+
+  /*
+    Raises ut_utils.gc_suite_package_not_found for a path with wildcards and a test case number, e.g. "pkg.test_*[9]",
+    that selects nothing, as reconcile_paths_and_suites does for a path that selects no suite item.
+    Such a path selects nothing when it selects only tests with a --%testcasesource and all their functions returned fewer test cases.
+    A test without a count counts as selected: its function failed or wasn't called (e.g. the test is disabled), and it is reported.
+    So does a test that the tags leave out, as only reconcile_paths_and_suites knows about tags:
+    it raises the error for a path that selects no test with the tags.
+  */
+  procedure raise_if_no_test_case_selected(a_schema_paths ut_path_items, a_test_case_counts t_test_case_counts) is
+    l_paths    ut_suite_cache_manager.tt_numbered_wildcard_paths;
+    l_key      varchar2(4000);
+    l_selected boolean;
+    l_has_numbered_wildcard_path boolean := false;
+  begin
+    -- the query is needed only for such paths, which are rare
+    for i in 1 .. a_schema_paths.count loop
+      l_has_numbered_wildcard_path := l_has_numbered_wildcard_path
+        or instr(a_schema_paths(i).object_name || a_schema_paths(i).procedure_name || a_schema_paths(i).suite_path, '*') > 0
+          and coalesce(a_schema_paths(i).procedure_name, a_schema_paths(i).suite_path) like '%]';
+    end loop;
+    if not l_has_numbered_wildcard_path then
+      return;
+    end if;
+    l_paths := ut_suite_cache_manager.get_numbered_wildcard_paths(a_schema_paths);
+    for i in 1 .. l_paths.count loop
+      if i = 1 or l_paths(i).path_id != l_paths(i - 1).path_id then
+        l_selected := false;
+      end if;
+      l_key := upper(l_paths(i).object_owner) || ':' || lower(l_paths(i).path);
+      l_selected := l_selected or not a_test_case_counts.exists(l_key) or a_test_case_counts(l_key) >= l_paths(i).test_case_no;
+      if not l_selected and (i = l_paths.count or l_paths(i + 1).path_id != l_paths(i).path_id) then
+        raise_path_not_found(l_paths(i).schema_name, l_paths(i).object_name, l_paths(i).procedure_name, l_paths(i).suite_path);
+      end if;
+    end loop;
   end;
 
   procedure rollback_test_case_sources is
@@ -688,6 +733,7 @@ create or replace noneditionable package body ut_suite_manager is
     l_filters      ut_suite_cache_manager.tt_test_case_filters;
     l_suite        ut_logical_suite;
     l_source_test_suites t_source_test_suites;
+    l_test_case_counts   t_test_case_counts;
   begin
     ut_event_manager.trigger_event('configure_execution_by_path - start');
     --raise an error for an invalid tag expression even when the paths select no tests to evaluate it on
@@ -714,7 +760,7 @@ create or replace noneditionable package body ut_suite_manager is
             and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
             and not a_suites(i).get_disabled_flag() then
             l_suite := treat(a_suites(i) as ut_logical_suite);
-            add_source_test_cases(l_suite, l_filters, l_source_test_suites, a_random_seed);
+            add_source_test_cases(l_suite, l_filters, l_source_test_suites, a_random_seed, l_test_case_counts);
             a_suites(i) := l_suite;
           end if;
         end loop;
@@ -724,6 +770,7 @@ create or replace noneditionable package body ut_suite_manager is
           raise;
       end;
       rollback_test_case_sources();
+      raise_if_no_test_case_selected(l_schema_paths, l_test_case_counts);
     end if;
 
     ut_event_manager.trigger_event('configure_execution_by_path - end');

@@ -87,6 +87,31 @@ create or replace noneditionable package ut_suite_cache_manager authid current_u
   ) return tt_test_case_filters;
 
   /*
+  * A test with a --%testcasesource that a path with wildcards and a test case number (e.g. "pkg.test_*[9]") selects,
+  * when the path selects no other suite item. Such a path selects nothing when all these tests have fewer test cases.
+  */
+  type t_numbered_wildcard_path is record (
+    path_id        integer,
+    schema_name    varchar2(250 char),
+    object_name    varchar2(250 char),
+    procedure_name varchar2(250 char),
+    suite_path     varchar2(4000 char),
+    object_owner   varchar2(250 char),
+    path           varchar2(4000 char),
+    test_case_no   integer
+  );
+  type tt_numbered_wildcard_paths is table of t_numbered_wildcard_path;
+
+  /*
+  * The tests with a --%testcasesource of the paths with wildcards and a test case number that select no other suite item,
+  * ordered by path.
+  * Not to be used publicly. Used internally for building suites at runtime.
+  */
+  function get_numbered_wildcard_paths(
+    a_schema_paths ut_path_items
+  ) return tt_numbered_wildcard_paths;
+
+  /*
   * Retrieves the suite items matching the paths, as get_suite_rows does without tags and without executables.
   * Not to be used publicly. Used internally for ut_runner.get_suites_info.
   */

@@ -207,6 +207,40 @@ create or replace noneditionable package body ut_suite_cache_manager is
     return l_results;
   end;
 
+  function get_numbered_wildcard_paths(
+    a_schema_paths ut_path_items
+  ) return tt_numbered_wildcard_paths is
+    l_results tt_numbered_wildcard_paths;
+  begin
+    with
+      path_items as (
+        select /*+ materialize */ rownum as path_id, sp.schema_name, sp.object_name, sp.procedure_name, sp.suite_path
+          from table(a_schema_paths) sp
+         where instr(sp.object_name || sp.procedure_name || sp.suite_path, '*') > 0
+           and coalesce(sp.procedure_name, sp.suite_path) like '%]'
+      ),
+      schema_items as (
+        select /*+ no_parallel */ c.id, c.object_owner, c.object_name, c.name, c.path,
+               case when c.item.call_source is not null then 'Y' end as has_test_case_source
+          from &&ut3_owner..ut_suite_cache c
+         where c.object_owner in (select upper(p.schema_name) from path_items p)
+      )
+    select /*+ no_parallel */ p.path_id, p.schema_name, p.object_name, p.procedure_name, p.suite_path,
+           m.object_owner, m.path, m.test_case_no
+      bulk collect into l_results
+      from (
+        --test_case_no is null for any row other than a test with a --%testcasesource, e.g. a test case of --%testcase
+        select m.path_id, m.object_owner, m.path, m.test_case_no,
+               count(case when m.test_case_no is null then 1 end) over (partition by m.path_id) as other_rows
+          from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
+      ) m
+      join path_items p
+        on p.path_id = m.path_id
+     where m.other_rows = 0
+     order by p.path_id, m.object_owner, m.path;
+    return l_results;
+  end;
+
   /*
     Returns suite items for the paths, sorted bottom up, so that reconstruct_from_cache in ut_suite_manager
     can build the suite hierarchy in a single pass. The statement:
