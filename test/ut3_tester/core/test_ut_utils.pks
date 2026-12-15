@@ -141,6 +141,9 @@ create or replace package test_ut_utils is
   --%test(Shortens values longer than 100 characters)
   procedure test_case_descr_shortens;
 
+  --%test(Shortens the description to 4000 bytes, also with many values or placeholders)
+  procedure test_case_descr_max_length;
+
   --%test(Keeps a null description null)
   procedure test_case_descr_null;
 

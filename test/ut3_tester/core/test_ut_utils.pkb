@@ -434,6 +434,25 @@ end;';
     ).to_equal('Long (' || rpad('x', 100, 'x') || ', y)');
   end;
 
+  procedure test_case_descr_max_length is
+    l_names  ut3_develop.ut_varchar2_list := ut3_develop.ut_varchar2_list();
+    l_values ut3_develop.ut_varchar2_list := ut3_develop.ut_varchar2_list();
+    l_result varchar2(32767);
+  begin
+    for i in 1 .. 400 loop
+      l_names.extend;
+      l_values.extend;
+      l_values(i) := rpad('x', 100, 'x');
+    end loop;
+    l_result := ut3_develop.ut_utils.get_test_case_description('Many', l_names, l_values);
+    ut.expect(lengthb(l_result), 'many values').to_equal(4000);
+    ut.expect(l_result).to_be_like('Many (xxx%');
+
+    l_result := ut3_develop.ut_utils.get_test_case_description(rpad('{1}', 3999, '{1}'), l_names, l_values);
+    ut.expect(lengthb(l_result), 'many placeholders').to_equal(4000);
+    ut.expect(l_result).to_be_like('xxx%');
+  end;
+
   procedure test_case_descr_null is
   begin
     ut.expect(
