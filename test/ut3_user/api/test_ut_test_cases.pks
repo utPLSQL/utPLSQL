@@ -81,7 +81,7 @@ create or replace package test_ut_test_cases is
     --%test(Reports a value that can't be converted as errored, also when --%throws lists its error)
     procedure testcase_conversion_throws;
 
-    --%test(Converts JSON values to BINARY_DOUBLE, NVARCHAR2, intervals, RAW and CLOB)
+    --%test(Converts JSON values to BINARY_DOUBLE, NVARCHAR2, PLS_INTEGER and its subtypes, intervals, RAW and CLOB)
     procedure testcase_json_more_types;
 
     --%test(Reports test cases of a procedure without parameters as errored)

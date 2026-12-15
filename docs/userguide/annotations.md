@@ -563,7 +563,7 @@ JSON values of `--%testcase` and `--%testcasesource` are converted to the data t
 
 | Parameter type | JSON value |
 |---|---|
-| `NUMBER`, `BINARY_FLOAT`, `BINARY_DOUBLE`, `PLS_INTEGER` | number, e.g. `0.05`, or a string with a number, e.g. `"0.05"` |
+| `NUMBER`, `BINARY_FLOAT`, `BINARY_DOUBLE`, `PLS_INTEGER` and its subtypes (`NATURAL`, `POSITIVE`, `SIMPLE_INTEGER`, ...) | number, e.g. `0.05`, or a string with a number, e.g. `"0.05"` |
 | `VARCHAR2`, `CHAR`, `NVARCHAR2`, `NCHAR`, `CLOB`, `NCLOB` | string, e.g. `"VIP"`; a number is converted to a string |
 | `BOOLEAN` | `true` or `false` |
 | `DATE`, `TIMESTAMP`, `TIMESTAMP WITH (LOCAL) TIME ZONE` | string in ISO 8601 format, see [Dates and times](#dates-and-times) |

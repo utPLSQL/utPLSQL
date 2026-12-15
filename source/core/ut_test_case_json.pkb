@@ -142,7 +142,8 @@ create or replace noneditionable package body ut_test_case_json as
       l_type varchar2(128 char) := a_parameter.data_type;
     begin
       case
-        when l_type in ('NUMBER', 'FLOAT', 'BINARY_INTEGER') then
+        -- PLS_INTEGER and its subtypes are BINARY_INTEGER in Oracle 23, older versions can report PL/SQL PLS INTEGER
+        when l_type in ('NUMBER', 'FLOAT', 'BINARY_INTEGER', 'PL/SQL PLS INTEGER') then
           a_declaration := 'number';
           a_returning := 'number';
         when l_type in ('BINARY_FLOAT', 'BINARY_DOUBLE') then
