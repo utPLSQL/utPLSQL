@@ -20,6 +20,10 @@ create or replace noneditionable package body ut_suite_manager is
   cursor c_cached_suites_cursor is select * from table(ut_suite_cache_rows());
   type tt_cached_suites         is table of c_cached_suites_cursor%rowtype;
   type t_item_levels is table of ut_suite_items index by binary_integer;
+  -- keys (owner:path) of the suites that have a test with a --%testcasesource below them, see get_source_test_suites
+  type t_source_test_suites is table of boolean index by varchar2(4000);
+  -- the number of test cases (by key owner:path) that the --%testcasesource function of each test returned in a run
+  type t_test_case_counts is table of integer index by varchar2(4000);
   ------------------
 
   procedure validate_paths(a_paths in ut_varchar2_list) is
@@ -31,7 +35,10 @@ create or replace noneditionable package body ut_suite_manager is
       for i in 1 .. a_paths.count loop
         l_path := a_paths(i);
         if l_path is null or not (
-          regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){0,2}$') or regexp_like(l_path, '^([[:alnum:]$#_]+)?:[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+)*$')) then
+          regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){0,2}$')
+          -- test case numbers start with 1
+          or regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){1,2}\[[1-9][0-9]*\]$')
+          or regexp_like(l_path, '^([[:alnum:]$#_]+)?:[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+)*(\[[1-9][0-9]*\])?$')) then
           raise_application_error(ut_utils.gc_invalid_path_format, 'Invalid path format: ' || nvl(l_path, 'NULL'));
         end if;
       end loop;
@@ -88,6 +95,10 @@ create or replace noneditionable package body ut_suite_manager is
               raise;
             end if;
         end;
+      end if;
+      if a_paths(i) not like '%:%' and instr(a_paths(i), '[') > 0
+        and not regexp_like(a_paths(i), '^[^.]+\.[^.]+\.[^.]+\[[0-9]+\]$') then
+        raise_application_error(ut_utils.gc_invalid_path_format, 'Invalid path format: ' || a_paths(i));
       end if;
       l_schema_names.extend;
       l_schema_names(l_schema_names.last) := l_schema;
@@ -277,6 +288,17 @@ create or replace noneditionable package body ut_suite_manager is
     return true;
   end;
 
+  procedure raise_path_not_found(a_schema_name varchar2, a_object_name varchar2, a_procedure_name varchar2, a_suite_path varchar2) is
+  begin
+    if a_suite_path is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'No suite packages found for path '||a_schema_name||':'||a_suite_path|| '.');
+    elsif a_procedure_name is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'Suite test '||a_schema_name||'.'||a_object_name|| '.'||a_procedure_name||' does not exist');
+    elsif a_object_name is not null then
+      raise_application_error(ut_utils.gc_suite_package_not_found,'Suite package '||a_schema_name||'.'||a_object_name|| ' does not exist');
+    end if;
+  end;
+
   /*
     Raises ut_utils.gc_suite_package_not_found for the first path that selects none of the suite rows
     (as returned by ut_suite_cache_manager.get_suite_rows), with the same matching rule:
@@ -294,7 +316,8 @@ create or replace noneditionable package body ut_suite_manager is
             from table(a_schema_paths) sp
         ),
         suite_items as (
-          select r.id, r.object_owner, r.object_name, r.name, r.path
+          select r.id, r.object_owner, r.object_name, r.name, r.path,
+                 case when r.item.call_source is not null then 'Y' end as has_test_case_source
             from table(a_suite_rows) r
         )
       select /*+ no_parallel */ p.schema_name, p.object_name, p.procedure_name, p.suite_path
@@ -306,13 +329,7 @@ create or replace noneditionable package body ut_suite_manager is
              )
        order by p.path_id
     ) loop
-      if i.suite_path is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'No suite packages found for path '||i.schema_name||':'||i.suite_path|| '.');
-      elsif i.procedure_name is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'Suite test '||i.schema_name||'.'||i.object_name|| '.'||i.procedure_name||' does not exist');
-      elsif i.object_name is not null then
-        raise_application_error(ut_utils.gc_suite_package_not_found,'Suite package '||i.schema_name||'.'||i.object_name|| ' does not exist');
-      end if;
+      raise_path_not_found(i.schema_name, i.object_name, i.procedure_name, i.suite_path);
     end loop;
   end;
 
@@ -416,21 +433,235 @@ create or replace noneditionable package body ut_suite_manager is
     return ut_suite_cache_manager.get_schema_paths(l_paths);
   end;
 
-  procedure add_suites_for_paths(
-    a_schema_paths   ut_path_items,
-    a_suites         in out nocopy ut_suite_items,
-    a_random_seed    positive,
-    a_tags           varchar2 := null
-  ) is
+  function get_source_test_suite_key(a_item ut_suite_item) return varchar2 is
   begin
+    return a_item.object_owner || ':' || a_item.path;
+  end;
+
+  /*
+    The suites above the tests with a --%testcasesource among the rows: add_source_test_cases goes only into these suites.
+  */
+  function get_source_test_suites(a_suite_rows ut_suite_cache_rows) return t_source_test_suites is
+    l_result t_source_test_suites;
+    l_path   varchar2(4000);
+    l_key    varchar2(4000);
+  begin
+    for i in 1 .. a_suite_rows.count loop
+      if a_suite_rows(i).item.call_source is not null then
+        l_path := a_suite_rows(i).path;
+        loop
+          l_path := substr(l_path, 1, instr(l_path, '.', -1) - 1);
+          l_key := a_suite_rows(i).object_owner || ':' || l_path;
+          -- the suites above an added suite are added too
+          exit when l_path is null or l_result.exists(l_key);
+          l_result(l_key) := true;
+        end loop;
+      end if;
+    end loop;
+    return l_result;
+  end;
+
+  procedure add_suites_for_paths(
+    a_schema_paths       ut_path_items,
+    a_suites             in out nocopy ut_suite_items,
+    a_random_seed        positive,
+    a_tags               varchar2 := null,
+    a_source_test_suites out nocopy t_source_test_suites
+  ) is
+    l_suite_rows ut_suite_cache_rows;
+  begin
+    l_suite_rows := get_cached_suite_data(
+      a_schema_paths,
+      a_random_seed,
+      a_tags
+    );
+    a_source_test_suites := get_source_test_suites(l_suite_rows);
     reconstruct_from_cache(
       a_suites,
-      get_cached_suite_data(
-        a_schema_paths,
-        a_random_seed,
-        a_tags
-      )
+      l_suite_rows
     );
+  end;
+
+  /*
+    The numbers of the test cases that the paths select from a test with a --%testcasesource, e.g. "pkg.test[2]",
+    of the a_case_count test cases its function returned: all of them when a path selects the test as a whole.
+    With a_random_seed, in random order.
+    With a_raise_not_existing, a number beyond the test cases raises an error, unless only paths with wildcards
+    (e.g. "pkg.test_*[2]") select it: a wildcard can select tests with fewer test cases.
+  */
+  function get_selected_test_cases(
+    a_filters            ut_suite_cache_manager.tt_test_case_filters,
+    a_test               ut_test,
+    a_case_count         integer,
+    a_random_seed        positive := null,
+    a_raise_not_existing boolean := true
+  ) return ut_integer_list is
+    l_result   ut_integer_list := ut_integer_list();
+    l_ordered  ut_integer_list;
+    l_filtered boolean := false;
+  begin
+    for i in 1 .. cardinality(a_filters) loop
+      if a_filters(i).object_owner = upper(a_test.object_owner) and a_filters(i).path = lower(a_test.path) then
+        l_filtered := true;
+        if a_filters(i).test_case_no between 1 and a_case_count then
+          l_result.extend;
+          l_result(l_result.last) := a_filters(i).test_case_no;
+        elsif a_filters(i).by_wildcard = 'N' and a_raise_not_existing then
+          raise_application_error(
+            ut_utils.gc_suite_package_not_found,
+            'Suite test ' || upper(a_test.object_owner) || '.' || lower(a_test.object_name) || '.' || lower(a_test.name)
+            || '[' || a_filters(i).test_case_no || '] does not exist'
+          );
+        end if;
+      end if;
+    end loop;
+    if not l_filtered then
+      for i in 1 .. a_case_count loop
+        l_result.extend;
+        l_result(i) := i;
+      end loop;
+    end if;
+    if a_random_seed is not null then
+      -- the same order as of the tests of a suite, see ut_suite_cache_manager.get_suite_rows
+      select /*+ no_parallel */ s.column_value
+        bulk collect into l_ordered
+        from table(l_result) s
+       order by &&ut3_owner..ut_utils.hash_suite_path(a_test.path || '[' || s.column_value || ']', a_random_seed);
+      l_result := l_ordered;
+    end if;
+    return l_result;
+  end;
+
+  /*
+    Replaces each test with a --%testcasesource by its test cases, so that all test cases are known before the run starts
+    and the run executes the same test cases that ut_runner.get_suites_info lists (#1326).
+    The functions are called before any beforeall, so their result doesn't depend on the run.
+    A function that fails makes its test error when it runs, not the run.
+    Copying suite items is expensive, so only the suites in a_source_test_suites are changed (in place),
+    and the items of a suite are rebuilt only when the suite has a test with a --%testcasesource.
+  */
+  procedure add_source_test_cases(
+    a_suite              in out nocopy ut_logical_suite,
+    a_filters            ut_suite_cache_manager.tt_test_case_filters,
+    a_source_test_suites t_source_test_suites,
+    a_random_seed        positive,
+    a_test_case_counts   in out nocopy t_test_case_counts
+  ) is
+    l_items             ut_suite_items := ut_suite_items();
+    l_suite             ut_logical_suite;
+    l_test              ut_test;
+    l_cases             ut_suite_items;
+    l_selected          ut_integer_list;
+    l_has_source_tests  boolean := false;
+
+    function is_source_test(a_item ut_suite_item) return boolean is
+    begin
+      return a_item is of (ut_test)
+        and treat(a_item as ut_test).item.call_source is not null
+        and not a_item.get_disabled_flag();
+    end;
+
+    procedure add_item(a_items in out nocopy ut_suite_items, a_item ut_suite_item) is
+    begin
+      a_items.extend;
+      a_items(a_items.last) := a_item;
+    end;
+  begin
+    for i in 1 .. a_suite.items.count loop
+      if a_suite.items(i) is of (ut_logical_suite) then
+        -- a disabled suite is skipped as a whole, so the functions of its tests aren't called
+        if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i)))
+          and not a_suite.items(i).get_disabled_flag() then
+          l_suite := treat(a_suite.items(i) as ut_logical_suite);
+          add_source_test_cases(l_suite, a_filters, a_source_test_suites, a_random_seed, a_test_case_counts);
+          a_suite.items(i) := l_suite;
+        end if;
+      elsif is_source_test(a_suite.items(i)) then
+        l_has_source_tests := true;
+      end if;
+    end loop;
+    if not l_has_source_tests then
+      return;
+    end if;
+
+    for i in 1 .. a_suite.items.count loop
+      if is_source_test(a_suite.items(i)) then
+        l_test := treat(a_suite.items(i) as ut_test);
+        l_cases := null;
+        begin
+          l_cases := l_test.get_source_test_cases();
+        exception
+          when others then
+            l_test.parent_error_stack_trace := 'The --%testcasesource function failed.' || chr(10) || dbms_utility.format_error_stack;
+            add_item(l_items, l_test);
+        end;
+        if l_cases is not null then
+          a_test_case_counts(upper(l_test.object_owner) || ':' || lower(l_test.path)) := l_cases.count;
+          if l_cases.count = 0 then
+            a_suite.put_warning('The --%testcasesource function returned no test cases.', l_test.name, l_test.line_no);
+          end if;
+          l_selected := get_selected_test_cases(a_filters, l_test, l_cases.count, a_random_seed);
+          for j in 1 .. l_cases.count loop
+            if not j member of l_selected then
+              ut_test_case_values.remove_json(l_cases(j).object_owner, l_cases(j).path);
+            end if;
+          end loop;
+          for j in 1 .. l_selected.count loop
+            add_item(l_items, l_cases(l_selected(j)));
+          end loop;
+        end if;
+      else
+        add_item(l_items, a_suite.items(i));
+      end if;
+    end loop;
+    a_suite.items := l_items;
+  end;
+
+  /*
+    Raises ut_utils.gc_suite_package_not_found for a path with wildcards and a test case number, e.g. "pkg.test_*[9]",
+    that selects nothing, as reconcile_paths_and_suites does for a path that selects no suite item.
+    Such a path selects nothing when it selects only tests with a --%testcasesource and all their functions returned fewer test cases.
+    A test without a count counts as selected: its function failed or wasn't called (e.g. the test is disabled), and it is reported.
+    So does a test that the tags leave out, as only reconcile_paths_and_suites knows about tags:
+    it raises the error for a path that selects no test with the tags.
+  */
+  procedure raise_if_no_test_case_selected(a_schema_paths ut_path_items, a_test_case_counts t_test_case_counts) is
+    l_paths    ut_suite_cache_manager.tt_numbered_wildcard_paths;
+    l_key      varchar2(4000);
+    l_selected boolean;
+    l_has_numbered_wildcard_path boolean := false;
+  begin
+    -- the query is needed only for such paths, which are rare
+    for i in 1 .. a_schema_paths.count loop
+      l_has_numbered_wildcard_path := l_has_numbered_wildcard_path
+        or instr(a_schema_paths(i).object_name || a_schema_paths(i).procedure_name || a_schema_paths(i).suite_path, '*') > 0
+          and coalesce(a_schema_paths(i).procedure_name, a_schema_paths(i).suite_path) like '%]';
+    end loop;
+    if not l_has_numbered_wildcard_path then
+      return;
+    end if;
+    l_paths := ut_suite_cache_manager.get_numbered_wildcard_paths(a_schema_paths);
+    for i in 1 .. l_paths.count loop
+      if i = 1 or l_paths(i).path_id != l_paths(i - 1).path_id then
+        l_selected := false;
+      end if;
+      l_key := upper(l_paths(i).object_owner) || ':' || lower(l_paths(i).path);
+      l_selected := l_selected or not a_test_case_counts.exists(l_key) or a_test_case_counts(l_key) >= l_paths(i).test_case_no;
+      if not l_selected and (i = l_paths.count or l_paths(i + 1).path_id != l_paths(i).path_id) then
+        raise_path_not_found(l_paths(i).schema_name, l_paths(i).object_name, l_paths(i).procedure_name, l_paths(i).suite_path);
+      end if;
+    end loop;
+  end;
+
+  procedure rollback_test_case_sources is
+    ex_savepoint_not_established exception;
+    pragma exception_init(ex_savepoint_not_established, -1086);
+  begin
+    rollback to savepoint ut_test_case_sources;
+  exception
+    when ex_savepoint_not_established then
+      -- a --%testcasesource function committed; what it committed can't be rolled back
+      null;
   end;
 
   -----------------------------------------------
@@ -497,7 +728,12 @@ create or replace noneditionable package body ut_suite_manager is
     a_random_seed positive   := null,
     a_tags        varchar2 := null
   ) is
-    l_tags_match  integer;
+    l_tags_match   integer;
+    l_schema_paths ut_path_items;
+    l_filters      ut_suite_cache_manager.tt_test_case_filters;
+    l_suite        ut_logical_suite;
+    l_source_test_suites t_source_test_suites;
+    l_test_case_counts   t_test_case_counts;
   begin
     ut_event_manager.trigger_event('configure_execution_by_path - start');
     --raise an error for an invalid tag expression even when the paths select no tests to evaluate it on
@@ -505,13 +741,37 @@ create or replace noneditionable package body ut_suite_manager is
       l_tags_match := ut_suite_tag_filter.is_matching(null, a_tags);
     end if;
     a_suites := ut_suite_items();
+    l_schema_paths := refresh_cache_for_paths(a_paths);
 
     add_suites_for_paths(
-      refresh_cache_for_paths(a_paths),
+      l_schema_paths,
       a_suites,
       a_random_seed,
-      a_tags
+      a_tags,
+      l_source_test_suites
     );
+    if l_source_test_suites.count > 0 then
+      l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
+      -- a --%testcasesource function must not change data, so that each run gets the same test cases (#1326)
+      savepoint ut_test_case_sources;
+      begin
+        for i in 1 .. a_suites.count loop
+          if a_suites(i) is of (ut_logical_suite)
+            and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
+            and not a_suites(i).get_disabled_flag() then
+            l_suite := treat(a_suites(i) as ut_logical_suite);
+            add_source_test_cases(l_suite, l_filters, l_source_test_suites, a_random_seed, l_test_case_counts);
+            a_suites(i) := l_suite;
+          end if;
+        end loop;
+      exception
+        when others then
+          rollback_test_case_sources();
+          raise;
+      end;
+      rollback_test_case_sources();
+      raise_if_no_test_case_selected(l_schema_paths, l_test_case_counts);
+    end if;
 
     ut_event_manager.trigger_event('configure_execution_by_path - end');
   end configure_execution_by_path;
@@ -520,14 +780,83 @@ create or replace noneditionable package body ut_suite_manager is
     a_paths     ut_varchar2_list
   ) return sys_refcursor is
     l_result             sys_refcursor;
-    l_all_suite_info     ut_suite_items_info;
+    l_all_suite_info     ut_suite_items_info := ut_suite_items_info();
     l_schema_paths       ut_path_items := refresh_cache_for_paths(a_paths);
+    l_rows               ut_suite_cache_rows;
+    l_filters            ut_suite_cache_manager.tt_test_case_filters;
+    l_test               ut_test;
+    l_cases              ut_suite_items;
+    l_selected           ut_integer_list;
+    type t_keys is table of boolean index by varchar2(4000);
+    -- keys (owner:path) of the disabled suites and contexts among the rows
+    l_disabled_suites    t_keys;
+
+    -- a test in a disabled suite doesn't call its function, as in a run
+    function in_disabled_suite(a_disabled_suites t_keys, a_row ut_suite_cache_row) return boolean is
+      l_path varchar2(4000) := a_row.path;
+    begin
+      loop
+        l_path := substr(l_path, 1, instr(l_path, '.', -1) - 1);
+        exit when l_path is null;
+        if a_disabled_suites.exists(a_row.object_owner || ':' || l_path) then
+          return true;
+        end if;
+      end loop;
+      return false;
+    end;
+
+    procedure add_info(
+      a_suite_info in out nocopy ut_suite_items_info, a_row ut_suite_cache_row, a_name varchar2, a_description varchar2, a_path varchar2
+    ) is
+    begin
+      a_suite_info.extend;
+      a_suite_info(a_suite_info.last) := ut_suite_item_info(
+        a_row.object_owner, a_row.object_name, a_name, a_description, a_row.self_type, a_row.line_no,
+        a_path, a_row.disabled_flag, a_row.disabled_reason, a_row.tags
+      );
+    end;
   begin
-    l_all_suite_info := ut_suite_cache_manager.get_suites_info(l_schema_paths, can_skip_access_check(l_schema_paths));
+    l_rows := ut_suite_cache_manager.get_suites_info(l_schema_paths, can_skip_access_check(l_schema_paths));
+    l_filters := ut_suite_cache_manager.get_test_case_filters(l_schema_paths);
+    for i in 1 .. l_rows.count loop
+      if l_rows(i).disabled_flag = 1 then
+        l_disabled_suites(l_rows(i).object_owner || ':' || l_rows(i).path) := true;
+      end if;
+    end loop;
+    for i in 1 .. l_rows.count loop
+      l_cases := null;
+      if l_rows(i).item is not null and l_rows(i).disabled_flag = 0 and not in_disabled_suite(l_disabled_suites, l_rows(i)) then
+        -- the same test cases as a run, see add_source_test_cases
+        l_test := ut_test(l_rows(i).object_owner, l_rows(i).object_name, l_rows(i).name, l_rows(i).line_no);
+        l_test.path := l_rows(i).path;
+        l_test.description := l_rows(i).description;
+        l_test.item.call_source := l_rows(i).item.call_source;
+        begin
+          l_cases := l_test.get_source_test_cases(a_keep_values => false);
+        exception
+          when others then
+            -- listed as the test that errors when it runs
+            null;
+        end;
+      end if;
+      if l_cases is null then
+        add_info(l_all_suite_info, l_rows(i), l_rows(i).name, l_rows(i).description, l_rows(i).path);
+      else
+        -- like for any path that selects nothing, a number beyond the test cases lists nothing
+        l_selected := get_selected_test_cases(l_filters, l_test, l_cases.count, a_raise_not_existing => false);
+        for j in 1 .. l_selected.count loop
+          -- named like the test cases of --%testcase in the cache
+          add_info(
+            l_all_suite_info, l_rows(i), l_rows(i).name || '[' || l_selected(j) || ']',
+            l_cases(l_selected(j)).description, l_cases(l_selected(j)).path
+          );
+        end loop;
+      end if;
+    end loop;
     open l_result for
       select /*+ no_parallel */ value(c)
         from table(l_all_suite_info) c
-        order by c.object_owner, c.object_name, c.item_line_no;
+        order by c.object_owner, c.object_name, c.item_line_no, rownum; --rownum: test cases in their order
 
     return l_result;
   end;

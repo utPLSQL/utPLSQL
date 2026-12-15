@@ -97,5 +97,8 @@ create or replace package test_ut_test is
 
   --%endcontext
 
+  --%test(Keeps the values of test cases with the same path in different schemas apart)
+  procedure test_case_values_by_owner;
+
 end;
 /

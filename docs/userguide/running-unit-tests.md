@@ -118,6 +118,17 @@ Executes single test procedure _hr.test_apply_bonus.bonus_cannot_be_negative_.
 ```sql linenums="1"
 set serveroutput on
 begin
+  ut.run('hr.test_apply_bonus.bonus_for_amount[2]');
+end;
+```
+Executes only the second test case of the test procedure _hr.test_apply_bonus.bonus_for_amount_, see [Testcase](annotations.md#testcase) and [Testcasesource](annotations.md#testcasesource).
+The number of a test case follows the test procedure, also in a suitepath (`ut.run('hr:com.my_org.my_project.test_apply_bonus.bonus_for_amount[2]')`).
+Test cases are numbered from 1: a number `0` or a number with leading zeros (`[02]`) is an invalid path.
+
+
+```sql linenums="1"
+set serveroutput on
+begin
   ut.run(ut_varchar2_list('hr.test_apply_bonus','cust'));
 end;
 ```

@@ -43,6 +43,8 @@ jobs:
             oracle-sid: 'UTPLSQL'
             oracle-version: "utplsqlv3/oracledb:19.20-utplsql"
             run-sonar-scanner: true
+            # the image has no ORACLE_BASE/diag directory
+            skip-diag-data: true
           - id: 2
             db_version_name: '21XE'
             oracle-sid: 'XE'
@@ -188,7 +190,7 @@ jobs:
           chmod +777 database-diag
       - name: Get ORACLE_BASE/diag data
         id: get-oracle-diag-data
-        if: ${{ always() && steps.run-tests.outcome == 'failure'  }}
+        if: ${{ always() && steps.run-tests.outcome == 'failure' && !matrix.db.skip-diag-data }}
         run: docker exec oracle bash -c "chmod -R +777 ./diag && cp -r ./diag /utPLSQL/database-diag"
       - name: Upload ORACLE_BASE/diag data Artifact
         id:  upload

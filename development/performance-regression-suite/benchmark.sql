@@ -76,6 +76,10 @@ begin
   run_case('package perf_a03_m05_p3',         'ut3_perf.perf_a03_m05_p3');
   run_case('package perf_a03_m05_p3',         'ut3_perf.perf_a03_m05_p3', a_skip_access_check => false);
   run_case('test perf_a03_m05_p2.t_2_5',      'ut3_perf.perf_a03_m05_p2.t_2_5');
+  run_case('testcase perf_a03_m05_p2.t_0_4',  'ut3_perf.perf_a03_m05_p2.t_0_4');
+  run_case('testcase ...t_0_4[2]',            'ut3_perf.perf_a03_m05_p2.t_0_4[2]');
+  run_case('source perf_a03_m05_p2.t_0_5',    'ut3_perf.perf_a03_m05_p2.t_0_5');
+  run_case('source ...t_0_5[2]',              'ut3_perf.perf_a03_m05_p2.t_0_5[2]');
   run_case('tags area03&ctx2&fast',           'ut3_perf', 'area03&ctx2&fast');
   run_case('tags !slow',                      'ut3_perf', '!slow');
   run_case('tags nested&rare',                'ut3_perf', 'nested&rare');

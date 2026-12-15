@@ -66,13 +66,59 @@ create or replace noneditionable package ut_suite_cache_manager authid current_u
   ) return ut_suite_cache_rows;
 
   /*
-  * Retrieves information about the suite items matching the paths, as get_suite_rows does without tags.
+  * A test case that the paths select from a test with a --%testcasesource, e.g. "pkg.test[2]".
+  * by_wildcard is 'Y' when only paths with wildcards (e.g. "pkg.test_*[2]") select it.
+  */
+  type t_test_case_filter is record (
+    object_owner varchar2(250 char),
+    path         varchar2(4000 char),
+    test_case_no integer,
+    by_wildcard  varchar2(1 char)
+  );
+  type tt_test_case_filters is table of t_test_case_filter;
+
+  /*
+  * The test cases that the paths select from tests with a --%testcasesource.
+  * A test that a path selects as a whole (e.g. "pkg.test" or "pkg") has no entry, so all its test cases run.
+  * Not to be used publicly. Used internally for building suites at runtime.
+  */
+  function get_test_case_filters(
+    a_schema_paths ut_path_items
+  ) return tt_test_case_filters;
+
+  /*
+  * A test with a --%testcasesource that a path with wildcards and a test case number (e.g. "pkg.test_*[9]") selects,
+  * when the path selects no other suite item. Such a path selects nothing when all these tests have fewer test cases.
+  */
+  type t_numbered_wildcard_path is record (
+    path_id        integer,
+    schema_name    varchar2(250 char),
+    object_name    varchar2(250 char),
+    procedure_name varchar2(250 char),
+    suite_path     varchar2(4000 char),
+    object_owner   varchar2(250 char),
+    path           varchar2(4000 char),
+    test_case_no   integer
+  );
+  type tt_numbered_wildcard_paths is table of t_numbered_wildcard_path;
+
+  /*
+  * The tests with a --%testcasesource of the paths with wildcards and a test case number that select no other suite item,
+  * ordered by path.
+  * Not to be used publicly. Used internally for building suites at runtime.
+  */
+  function get_numbered_wildcard_paths(
+    a_schema_paths ut_path_items
+  ) return tt_numbered_wildcard_paths;
+
+  /*
+  * Retrieves the suite items matching the paths, as get_suite_rows does without tags and without executables.
   * Not to be used publicly. Used internally for ut_runner.get_suites_info.
   */
   function get_suites_info(
     a_schema_paths       ut_path_items,
     a_skip_access_check  boolean
-  ) return ut_suite_items_info;
+  ) return ut_suite_cache_rows;
   
   /*
   * Retrieves list of cached suite packages.

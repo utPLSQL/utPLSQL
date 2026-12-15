@@ -14,6 +14,12 @@ create or replace package test_ut_executable is
   --%test(Executes a procedure raising exception, saves dbms_output and exception stack trace)
   procedure exec_failing_proc;
 
+  --%test(Saves the error of a call that doesn't compile, e.g. without the arguments the procedure needs)
+  procedure exec_call_not_compiled;
+
+  --%test(Saves an error when the values of a --%testcasesource test case are no longer available)
+  procedure exec_test_case_values_missing;
+
   --%endcontext
 
   --%context(form_name)
@@ -28,6 +34,8 @@ create or replace package test_ut_executable is
   procedure output_proc;
 
   procedure throwing_proc;
+
+  procedure proc_with_parameter(a_value number);
 
 end;
 /

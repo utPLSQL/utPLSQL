@@ -47,8 +47,8 @@ create or replace noneditionable type ut_test force under ut_suite_item (
   */
   failed_expectations ut_expectation_results,
   /**
-  * Holds information about error stacktrace from parent execution (suite)
-  * Will get populated on exceptions in before-all calls
+  * Holds an error that makes the test error without running it:
+  * an exception in a before-all call of a parent suite, or the failure of the --%testcasesource function when the suite was built
   */
   parent_error_stack_trace varchar2(4000),
   /**
@@ -65,6 +65,11 @@ create or replace noneditionable type ut_test force under ut_suite_item (
   overriding member procedure mark_as_errored(self in out nocopy ut_test, a_error_stack_trace varchar2),
   overriding member function get_error_stack_traces(self ut_test) return ut_varchar2_list,
   overriding member function get_serveroutputs return clob,
-  member function get_failed_expectation_lines return ut_varchar2_rows
+  member function get_failed_expectation_lines return ut_varchar2_rows,
+  /**
+  * Calls the --%testcasesource function and returns one test for each element of its JSON array.
+  * With a_keep_values, keeps the JSON text of each test case in ut_test_case_values until the test case has run.
+  */
+  member function get_source_test_cases(self in ut_test, a_keep_values boolean := true) return ut_suite_items
 )
 /
