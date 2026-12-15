@@ -538,8 +538,11 @@ It gives the same test cases and descriptions as the `--%testcase` example above
 - A single test case can be run by path, for example `ut.run('test_get_discount.discount_by_customer_type[2]')`:
   the function is called, and only its second test case runs. The number refers to the order in which the function returns
   the test cases, so it selects the same test case only as long as the function returns the same test cases in the same order.
-  A number beyond the test cases the function returns (or `0`) raises an error, like a test that doesn't exist. When the test is also selected as a whole
-  (e.g. by its package), all its test cases run.
+  A number beyond the test cases the function returns raises an error, like a test that doesn't exist.
+  A path with wildcards, e.g. `ut.run('test_get_discount.discount_*[3]')`, selects the third test case of each test it matches
+  and skips the tests with fewer test cases. When the test is also selected as a whole (e.g. by its package), all its test cases run.
+- With a random test order (`a_random_test_order` or `a_random_test_order_seed` of `ut.run`), the test cases of a test run in random order,
+  at the place of the test in the suite.
 
 !!! note "Deterministic test cases"
     A function that uses `sysdate`, `systimestamp`, sequences or data from tables isn't deterministic: it can return other test cases in each run.

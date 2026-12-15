@@ -830,11 +830,11 @@ end;~';
   end;
 
   -- the lines of the report that start with a_prefix, without execution times
-  function report_lines(a_path varchar2, a_prefix varchar2) return varchar2 is
+  function report_lines(a_path varchar2, a_prefix varchar2, a_random_seed positive := null) return varchar2 is
     l_results ut3_develop.ut_varchar2_list;
     l_result  varchar2(32767);
   begin
-    select * bulk collect into l_results from table(ut3_develop.ut.run(a_path));
+    select * bulk collect into l_results from table(ut3_develop.ut.run(a_path, a_random_test_order_seed => a_random_seed));
     for i in 1 .. l_results.count loop
       if ltrim(l_results(i)) like a_prefix || '%' then
         l_result := l_result || case when l_result is not null then chr(10) end
@@ -1109,10 +1109,43 @@ end;~';
     );
   end;
 
-  procedure source_case_number_zero is
-    l_results ut3_develop.ut_varchar2_list;
+  procedure source_case_number_by_wildcard is
   begin
-    select * bulk collect into l_results from table(ut3_develop.ut.run('tc_json_source.from_table[0]'));
+    -- from_table has 3 test cases, the other from_* tests fewer
+    ut.expect(run_report('tc_json_source.from_*[3]')).to_be_like('%Half of 10 from table is 5 [%1 tests, 0 failed, 0 errored%');
+    ut.expect(run_report('tc_json_source.from_*[9]')).to_be_like('%0 tests, 0 failed, 0 errored%');
+  end;
+
+  procedure case_number_format is
+    c_invalid_path_format constant integer := -20202; -- ut_utils.gc_invalid_path_format
+    l_results ut3_develop.ut_varchar2_list;
+    l_paths   ut3_develop.ut_varchar2_list := ut3_develop.ut_varchar2_list(
+      'tc_json_source.from_table[0]', 'tc_json_source.from_table[02]', 'tc_inline.half[0]', ':tc_inline.half[01]'
+    );
+  begin
+    for i in 1 .. l_paths.count loop
+      begin
+        select * bulk collect into l_results from table(ut3_develop.ut.run(l_paths(i)));
+        ut.fail('No error for path ' || l_paths(i));
+      exception
+        when others then
+          ut.expect(sqlcode, l_paths(i)).to_equal(c_invalid_path_format);
+      end;
+    end loop;
+  end;
+
+  procedure source_random_order is
+    l_natural varchar2(32767) := report_lines('tc_json_source.from_table', 'Half of');
+    l_ordered varchar2(32767);
+    l_differs boolean := false;
+  begin
+    for l_seed in 1 .. 5 loop
+      l_ordered := report_lines('tc_json_source.from_table', 'Half of', l_seed);
+      ut.expect(report_lines('tc_json_source.from_table', 'Half of', l_seed), 'the same order with the same seed').to_equal(l_ordered);
+      ut.expect(length(l_ordered), 'all test cases').to_equal(length(l_natural));
+      l_differs := l_differs or l_ordered != l_natural;
+    end loop;
+    ut.expect(l_differs, 'another order than without seed').to_be_true();
   end;
 
   procedure testcase_json_more_types is
@@ -1272,6 +1305,13 @@ end;~';
         from table(ut3_develop.ut_runner.get_suites_info('ut3_user.tc_json_source.from_table[2]'))
        where item_type = 'UT_TEST';
     ut.expect(l_actual).to_equal(l_expected);
+
+    -- like for a path of a test that doesn't exist, nothing is listed for a test case number beyond the test cases
+    open l_actual for
+      select item_name
+        from table(ut3_develop.ut_runner.get_suites_info('ut3_user.tc_json_source.from_table[9]'))
+       where item_type = 'UT_TEST';
+    ut.expect(l_actual).to_be_empty();
   end;
 
   procedure runner_is_test is

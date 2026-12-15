@@ -175,12 +175,13 @@ create or replace noneditionable package body ut_suite_cache_manager is
 
   function get_test_case_filters(
     a_schema_paths ut_path_items
-  ) return ut_key_value_pairs is
-    l_results ut_key_value_pairs;
+  ) return tt_test_case_filters is
+    l_results tt_test_case_filters;
   begin
     with
       path_items as (
-        select rownum as path_id, sp.schema_name, sp.object_name, sp.procedure_name, sp.suite_path
+        select rownum as path_id, sp.schema_name, sp.object_name, sp.procedure_name, sp.suite_path,
+               case when instr(sp.object_name || sp.procedure_name || sp.suite_path, '*') > 0 then 'Y' else 'N' end as by_wildcard
           from table(a_schema_paths) sp
       ),
       schema_items as (
@@ -191,14 +192,18 @@ create or replace noneditionable package body ut_suite_cache_manager is
            and c.item.call_source is not null
       )
     --the selected test case numbers of the tests that no path selects as a whole
-    select /*+ no_parallel */ &&ut3_owner..ut_key_value_pair(f.object_owner || ':' || f.path, to_char(f.test_case_no))
+    select /*+ no_parallel */ f.object_owner, f.path, f.test_case_no, min(f.by_wildcard)
       bulk collect into l_results
       from (
-        select distinct m.object_owner, m.path, m.test_case_no,
+        select m.object_owner, m.path, m.test_case_no, p.by_wildcard,
                count(case when m.test_case_no is null then 1 end) over (partition by m.object_owner, m.path) as whole_test_paths
           from (&&ut3_owner..ut_suite_cache_macros.match_paths(schema_items, path_items)) m
+          join path_items p
+            on p.path_id = m.path_id
       ) f
-     where f.whole_test_paths = 0;
+     where f.whole_test_paths = 0
+     group by f.object_owner, f.path, f.test_case_no
+     order by f.object_owner, f.path, f.test_case_no;
     return l_results;
   end;
 

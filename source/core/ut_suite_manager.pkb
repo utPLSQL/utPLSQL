@@ -34,8 +34,9 @@ create or replace noneditionable package body ut_suite_manager is
         l_path := a_paths(i);
         if l_path is null or not (
           regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){0,2}$')
-          or regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){1,2}\[[0-9]+\]$')
-          or regexp_like(l_path, '^([[:alnum:]$#_]+)?:[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+)*(\[[0-9]+\])?$')) then
+          -- test case numbers start with 1
+          or regexp_like(l_path, '^[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+){1,2}\[[1-9][0-9]*\]$')
+          or regexp_like(l_path, '^([[:alnum:]$#_]+)?:[[:alnum:]$#_\*]+(\.[[:alnum:]$#_\*]+)*(\[[1-9][0-9]*\])?$')) then
           raise_application_error(ut_utils.gc_invalid_path_format, 'Invalid path format: ' || nvl(l_path, 'NULL'));
         end if;
       end loop;
@@ -475,19 +476,52 @@ create or replace noneditionable package body ut_suite_manager is
   end;
 
   /*
-    The numbers of the test cases that the paths select from a test with a --%testcasesource, e.g. "pkg.test[2]".
-    Empty when a path selects the test as a whole, so all its test cases.
+    The numbers of the test cases that the paths select from a test with a --%testcasesource, e.g. "pkg.test[2]",
+    of the a_case_count test cases its function returned: all of them when a path selects the test as a whole.
+    With a_random_seed, in random order.
+    With a_raise_not_existing, a number beyond the test cases raises an error, unless only paths with wildcards
+    (e.g. "pkg.test_*[2]") select it: a wildcard can select tests with fewer test cases.
   */
-  function get_selected_test_cases(a_filters ut_key_value_pairs, a_test ut_test) return ut_integer_list is
-    l_key    varchar2(4000) := upper(a_test.object_owner) || ':' || lower(a_test.path);
-    l_result ut_integer_list := ut_integer_list();
+  function get_selected_test_cases(
+    a_filters            ut_suite_cache_manager.tt_test_case_filters,
+    a_test               ut_test,
+    a_case_count         integer,
+    a_random_seed        positive := null,
+    a_raise_not_existing boolean := true
+  ) return ut_integer_list is
+    l_result   ut_integer_list := ut_integer_list();
+    l_ordered  ut_integer_list;
+    l_filtered boolean := false;
   begin
     for i in 1 .. cardinality(a_filters) loop
-      if a_filters(i).key = l_key then
-        l_result.extend;
-        l_result(l_result.last) := to_number(a_filters(i).value);
+      if a_filters(i).object_owner = upper(a_test.object_owner) and a_filters(i).path = lower(a_test.path) then
+        l_filtered := true;
+        if a_filters(i).test_case_no between 1 and a_case_count then
+          l_result.extend;
+          l_result(l_result.last) := a_filters(i).test_case_no;
+        elsif a_filters(i).by_wildcard = 'N' and a_raise_not_existing then
+          raise_application_error(
+            ut_utils.gc_suite_package_not_found,
+            'Suite test ' || upper(a_test.object_owner) || '.' || lower(a_test.object_name) || '.' || lower(a_test.name)
+            || '[' || a_filters(i).test_case_no || '] does not exist'
+          );
+        end if;
       end if;
     end loop;
+    if not l_filtered then
+      for i in 1 .. a_case_count loop
+        l_result.extend;
+        l_result(i) := i;
+      end loop;
+    end if;
+    if a_random_seed is not null then
+      -- the same order as of the tests of a suite, see ut_suite_cache_manager.get_suite_rows
+      select /*+ no_parallel */ s.column_value
+        bulk collect into l_ordered
+        from table(l_result) s
+       order by &&ut3_owner..ut_utils.hash_suite_path(a_test.path || '[' || s.column_value || ']', a_random_seed);
+      l_result := l_ordered;
+    end if;
     return l_result;
   end;
 
@@ -501,8 +535,9 @@ create or replace noneditionable package body ut_suite_manager is
   */
   procedure add_source_test_cases(
     a_suite              in out nocopy ut_logical_suite,
-    a_filters            ut_key_value_pairs,
-    a_source_test_suites t_source_test_suites
+    a_filters            ut_suite_cache_manager.tt_test_case_filters,
+    a_source_test_suites t_source_test_suites,
+    a_random_seed        positive
   ) is
     l_items             ut_suite_items := ut_suite_items();
     l_suite             ut_logical_suite;
@@ -530,7 +565,7 @@ create or replace noneditionable package body ut_suite_manager is
         if a_source_test_suites.exists(get_source_test_suite_key(a_suite.items(i)))
           and not a_suite.items(i).get_disabled_flag() then
           l_suite := treat(a_suite.items(i) as ut_logical_suite);
-          add_source_test_cases(l_suite, a_filters, a_source_test_suites);
+          add_source_test_cases(l_suite, a_filters, a_source_test_suites, a_random_seed);
           a_suite.items(i) := l_suite;
         end if;
       elsif is_source_test(a_suite.items(i)) then
@@ -556,22 +591,14 @@ create or replace noneditionable package body ut_suite_manager is
           if l_cases.count = 0 then
             a_suite.put_warning('The --%testcasesource function returned no test cases.', l_test.name, l_test.line_no);
           end if;
-          l_selected := get_selected_test_cases(a_filters, l_test);
-          for j in 1 .. l_selected.count loop
-            if l_selected(j) not between 1 and l_cases.count then
-              raise_application_error(
-                ut_utils.gc_suite_package_not_found,
-                'Suite test ' || upper(l_test.object_owner) || '.' || lower(l_test.object_name) || '.' || lower(l_test.name)
-                || '[' || l_selected(j) || '] does not exist'
-              );
-            end if;
-          end loop;
+          l_selected := get_selected_test_cases(a_filters, l_test, l_cases.count, a_random_seed);
           for j in 1 .. l_cases.count loop
-            if l_selected.count = 0 or j member of l_selected then
-              add_item(l_cases(j));
-            else
+            if not j member of l_selected then
               ut_test_case_values.remove_json(l_cases(j).object_owner, l_cases(j).path);
             end if;
+          end loop;
+          for j in 1 .. l_selected.count loop
+            add_item(l_cases(l_selected(j)));
           end loop;
         end if;
       else
@@ -658,7 +685,7 @@ create or replace noneditionable package body ut_suite_manager is
   ) is
     l_tags_match   integer;
     l_schema_paths ut_path_items;
-    l_filters      ut_key_value_pairs;
+    l_filters      ut_suite_cache_manager.tt_test_case_filters;
     l_suite        ut_logical_suite;
     l_source_test_suites t_source_test_suites;
   begin
@@ -687,7 +714,7 @@ create or replace noneditionable package body ut_suite_manager is
             and l_source_test_suites.exists(get_source_test_suite_key(a_suites(i)))
             and not a_suites(i).get_disabled_flag() then
             l_suite := treat(a_suites(i) as ut_logical_suite);
-            add_source_test_cases(l_suite, l_filters, l_source_test_suites);
+            add_source_test_cases(l_suite, l_filters, l_source_test_suites, a_random_seed);
             a_suites(i) := l_suite;
           end if;
         end loop;
@@ -709,7 +736,7 @@ create or replace noneditionable package body ut_suite_manager is
     l_all_suite_info     ut_suite_items_info := ut_suite_items_info();
     l_schema_paths       ut_path_items := refresh_cache_for_paths(a_paths);
     l_rows               ut_suite_cache_rows;
-    l_filters            ut_key_value_pairs;
+    l_filters            ut_suite_cache_manager.tt_test_case_filters;
     l_test               ut_test;
     l_cases              ut_suite_items;
     l_selected           ut_integer_list;
@@ -766,12 +793,13 @@ create or replace noneditionable package body ut_suite_manager is
       if l_cases is null then
         add_info(l_rows(i), l_rows(i).name, l_rows(i).description, l_rows(i).path);
       else
-        l_selected := get_selected_test_cases(l_filters, l_test);
-        for j in 1 .. l_cases.count loop
-          if l_selected.count = 0 or j member of l_selected then
-            -- named like the test cases of --%testcase in the cache
-            add_info(l_rows(i), l_rows(i).name || '[' || j || ']', l_cases(j).description, l_cases(j).path);
-          end if;
+        -- like for any path that selects nothing, a number beyond the test cases lists nothing
+        l_selected := get_selected_test_cases(l_filters, l_test, l_cases.count, a_raise_not_existing => false);
+        for j in 1 .. l_selected.count loop
+          -- named like the test cases of --%testcase in the cache
+          add_info(
+            l_rows(i), l_rows(i).name || '[' || l_selected(j) || ']', l_cases(l_selected(j)).description, l_cases(l_selected(j)).path
+          );
         end loop;
       end if;
     end loop;

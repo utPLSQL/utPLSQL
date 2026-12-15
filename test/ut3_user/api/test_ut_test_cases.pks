@@ -146,9 +146,14 @@ create or replace package test_ut_test_cases is
     --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
     procedure source_case_number_too_high;
 
-    --%test(Raises an error for test case number 0)
-    --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)
-    procedure source_case_number_zero;
+    --%test(Skips tests with fewer test cases that a wildcard path with a test case number selects)
+    procedure source_case_number_by_wildcard;
+
+    --%test(Raises invalid path format for test case number 0 and numbers with leading zeros)
+    procedure case_number_format;
+
+    --%test(Runs the test cases in random order with a random test order seed)
+    procedure source_random_order;
 
     --%test(Raises an error for a test case number of a test without test cases)
     --%throws(ut3_develop.ut_utils.gc_suite_package_not_found)

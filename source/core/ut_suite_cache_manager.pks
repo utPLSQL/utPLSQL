@@ -66,14 +66,25 @@ create or replace noneditionable package ut_suite_cache_manager authid current_u
   ) return ut_suite_cache_rows;
 
   /*
-  * The test cases that the paths select from tests with a --%testcasesource, e.g. "pkg.test[2]":
-  * key = owner || ':' || path of the test, value = number of the test case.
+  * A test case that the paths select from a test with a --%testcasesource, e.g. "pkg.test[2]".
+  * by_wildcard is 'Y' when only paths with wildcards (e.g. "pkg.test_*[2]") select it.
+  */
+  type t_test_case_filter is record (
+    object_owner varchar2(250 char),
+    path         varchar2(4000 char),
+    test_case_no integer,
+    by_wildcard  varchar2(1 char)
+  );
+  type tt_test_case_filters is table of t_test_case_filter;
+
+  /*
+  * The test cases that the paths select from tests with a --%testcasesource.
   * A test that a path selects as a whole (e.g. "pkg.test" or "pkg") has no entry, so all its test cases run.
   * Not to be used publicly. Used internally for building suites at runtime.
   */
   function get_test_case_filters(
     a_schema_paths ut_path_items
-  ) return ut_key_value_pairs;
+  ) return tt_test_case_filters;
 
   /*
   * Retrieves the suite items matching the paths, as get_suite_rows does without tags and without executables.
