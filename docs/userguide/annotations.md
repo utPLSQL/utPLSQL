@@ -671,7 +671,7 @@ Finished in .012158 seconds
 ```
 
 !!! note "Suite scope"
-    The `--%beforeall` procedrues in parent suite package are always part of all suite packages that are children on the suitepath.
+    The `--%beforeall` procedures in parent suite package are always part of all suite packages that are children on the suitepath.
 
 ### Afterall
 
@@ -760,7 +760,7 @@ Finished in .014161 seconds
 ```
 
 !!! note "Suite scope"
-    The `--%afterall` procedrues in parent suite package are always part of all suite packages that are children on the suitepath.
+    The `--%afterall` procedures in parent suite package are always part of all suite packages that are children on the suitepath.
 
 
 ### Beforeeach
